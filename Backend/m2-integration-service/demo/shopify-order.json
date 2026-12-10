@@ -1,0 +1,27 @@
+{
+  "id": 5847291038742,
+  "name": "#1042",
+  "email": "amine.bensalah@example.com",
+  "currency": "TND",
+  "total_price": "117.000",
+  "financial_status": "pending",
+  "payment_gateway_names": ["Cash on Delivery (COD)"],
+  "customer": {
+    "first_name": "Amine",
+    "last_name": "Ben Salah",
+    "phone": "+21622123456"
+  },
+  "shipping_address": {
+    "name": "Amine Ben Salah",
+    "address1": "12 rue de Marseille",
+    "address2": null,
+    "city": "Tunis",
+    "zip": "1000",
+    "country": "Tunisia",
+    "phone": "+21622123456"
+  },
+  "line_items": [
+    { "id": 1, "sku": "DW-TSHIRT-NOIR-M", "title": "T-shirt DropWear noir — M", "quantity": 2, "price": "29.000" },
+    { "id": 2, "sku": "DW-HOODIE-GRIS-L", "title": "Hoodie DropWear gris — L", "quantity": 1, "price": "59.000" }
+  ]
+}

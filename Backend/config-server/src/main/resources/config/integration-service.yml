@@ -1,0 +1,101 @@
+# M2 — Integration Service (DropFlow Hub) : webhooks boutiques, payloads JSONB, import des commandes vers M3.
+# Les valeurs ${VAR:défaut} : défauts de DÉVELOPPEMENT local uniquement ; en conteneur, tout vient de l'environnement.
+server:
+  port: ${SERVER_PORT:8082}
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5437/m2_integration_db}
+    username: ${DB_USER:dropflow}
+    password: ${DB_PASSWORD:dropflow}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: update   # Validation 2 : remplacer par Flyway
+  rabbitmq:   # README : 5672 / console 15672
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:dropflow}
+    password: ${RABBITMQ_PASSWORD:dropflow}
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    listener:
+      simple:
+        prefetch: 10
+        # Échec de l'import d'un webhook : 3 essais (1 s puis 2 s d'attente), puis dead-letter + quarantaine
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 1s
+          multiplier: 2
+          max-interval: 4s
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # issuer = URL vue par le navigateur ; jwk-set-uri = URL interne Docker (évite le piège « issuer mismatch »)
+          issuer-uri: ${KEYCLOAK_ISSUER:http://localhost:8180/realms/dropflow}
+          jwk-set-uri: ${KEYCLOAK_JWKS:http://localhost:8180/realms/dropflow/protocol/openid-connect/certs}
+      client:
+        # Jeton client_credentials (rôle SERVICE) pour GET /api/products/sku/{sku} sur M1
+        registration:
+          keycloak:
+            provider: keycloak
+            client-id: m2-integration-service
+            client-secret: ${CLIENT_SECRET:m2-integration-service-secret}
+            authorization-grant-type: client_credentials
+        provider:
+          keycloak:
+            token-uri: ${KEYCLOAK_TOKEN_URI:http://localhost:8180/realms/dropflow/protocol/openid-connect/token}
+  cloud:
+    openfeign:
+      circuitbreaker:
+        enabled: true   # chaque appel Feign vers M1 est protégé par un circuit breaker Resilience4j
+      client:
+        config:
+          default:
+            connect-timeout: 1000
+            read-timeout: 2000
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,circuitbreakers,retries
+  health:
+    circuitbreakers:
+      enabled: true
+
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 20s
+        permitted-number-of-calls-in-half-open-state: 2
+  timelimiter:
+    configs:
+      default:
+        timeout-duration: 3s
+
+dropflow:
+  messaging:
+    exchange: dropflow.events.topic
+    dead-letter-exchange: dropflow.events.dlx
+    routing-keys:
+      webhook-received: webhooks.received      # M2 -> M2 (traitement asynchrone), M7
+      order-imported: orders.imported          # M2 -> M3 : EXTERNAL_ORDER_IMPORTED
+      sync-failed: webhooks.sync-failed        # M2 -> M7 : WEBHOOK_SYNC_FAILED
+    queues:
+      webhook-received: m2.webhooks.received
+      m3-order-imported: m3.orders.imported
+      m7-sync-failed: m7.webhooks.sync-failed
+  m2:
+    # URL publique (Gateway) communiquée aux boutiques pour configurer leurs webhooks
+    public-base-url: ${PUBLIC_BASE_URL:http://localhost:8080}

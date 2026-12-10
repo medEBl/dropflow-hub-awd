@@ -8,7 +8,7 @@ Mini-project AWD, ESPRIT, 2026-2027.
 |---|---|
 | Eya Frikha | TBD |
 | Yasser Chebbi | TBD |
-| Youssef Jaouani | TBD |
+| Youssef Jaouani | M2 — Integration Service (PostgreSQL) |
 | Mouhamed Ben Lakhel | M6 — Support & Exchange (MySQL) |
 | Houssaine Bouaziz | TBD |
 | Aziz Arfaoui | TBD |

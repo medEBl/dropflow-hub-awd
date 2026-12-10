@@ -1,0 +1,12 @@
+# Tests : pas de Config Server ni d'Eureka (remplace src/main/resources/application.yml sur le classpath de test).
+spring:
+  application:
+    name: integration-service
+  config:
+    import: ""
+  cloud:
+    config:
+      enabled: false
+eureka:
+  client:
+    enabled: false

@@ -1,0 +1,13 @@
+# Profil « local » de M2 : démonstration SANS Docker (pas de PostgreSQL ni de Keycloak). SPRING_PROFILES_ACTIVE=local.
+# RabbitMQ reste obligatoire (localhost:5672) ; M1 doit être joignable par Eureka (ou le simulateur de demo/).
+spring:
+  datasource:
+    url: jdbc:h2:mem:m2_integration_db;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+dropflow:
+  security:
+    enabled: false
+  m2:
+    service-token:
+      enabled: false   # sans Keycloak, pas de jeton SERVICE vers M1
