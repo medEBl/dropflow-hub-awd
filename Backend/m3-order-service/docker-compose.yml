@@ -59,6 +59,7 @@ services:
       M1_URL: http://m1-mock:8080       # a remplacer par le vrai M1 lors de l'integration
       EUREKA_ENABLED: "${EUREKA_ENABLED:-false}"   # Eureka desactive par defaut ; EUREKA_ENABLED=true pour l'activer
       EUREKA_URL: ${EUREKA_URL:-http://host.docker.internal:8761/eureka}   # host.docker.internal = le PC (hors du conteneur)
+      EUREKA_INSTANCE_IPADDRESS: ${EUREKA_INSTANCE_IP:-127.0.0.1}   # adresse annoncee a Eureka : joignable par la Gateway (port 8083 publie sur le PC)
     ports:
       - "${M3_PORT:-8083}:8083"         # http://localhost:8083 (M3_PORT pour changer le port cote PC)
 
