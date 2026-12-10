@@ -1,0 +1,6 @@
+{
+  "properties": { "content_type": "application/json", "delivery_mode": 2 },
+  "routing_key": "exchange.approved",
+  "payload": "{\"event\":\"EXCHANGE_APPROVED\",\"exchangeId\":19,\"originalOrderId\":1042,\"replacementProductId\":\"prd_901\"}",
+  "payload_encoding": "string"
+}

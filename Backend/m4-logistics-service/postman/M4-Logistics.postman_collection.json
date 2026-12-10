@@ -1,0 +1,708 @@
+{
+  "info": {
+    "name": "DropFlow Hub - M4 Logistics",
+    "description": "Tests du microservice M4 : API REST + simulation RabbitMQ (M3, M5, M6, M7). Ordre : 0 -> 1 -> 2.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "0. RabbitMQ - préparation (simule M5/M7)",
+      "item": [
+        {
+          "name": "Créer la file M5 dropflow.parcels.delivered",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{rabbitUrl}}/api/queues/%2F/dropflow.parcels.delivered",
+            "description": "Simule M5 : file durable qui recevra PARCEL_DELIVERED. À lancer une fois, APRÈS le démarrage de M4 (l'exchange doit exister).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"durable\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{rabbitUser}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{rabbitPassword}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Lier la file M5 à shipment.delivered",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{rabbitUrl}}/api/bindings/%2F/e/dropflow.events/q/dropflow.parcels.delivered",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"routing_key\": \"shipment.delivered\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{rabbitUser}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{rabbitPassword}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Créer la file journal M7 (demo.m7.journal)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{rabbitUrl}}/api/queues/%2F/demo.m7.journal",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"durable\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{rabbitUser}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{rabbitPassword}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Lier la file M7 à shipment.#",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{rabbitUrl}}/api/bindings/%2F/e/dropflow.events/q/demo.m7.journal",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"routing_key\": \"shipment.#\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{rabbitUser}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{rabbitPassword}}"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "1. RabbitMQ - événements entrants (simule M3/M6)",
+      "item": [
+        {
+          "name": "Publier ORDER_CONFIRMED (simule M3)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{rabbitUrl}}/api/exchanges/%2F/dropflow.events/publish",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"properties\": {\n    \"content_type\": \"application/json\",\n    \"delivery_mode\": 2\n  },\n  \"routing_key\": \"order.confirmed\",\n  \"payload\": \"{\\\"event\\\":\\\"ORDER_CONFIRMED\\\",\\\"orderId\\\":1042,\\\"merchantId\\\":\\\"merch_42\\\",\\\"productId\\\":\\\"prd_901\\\",\\\"supplierId\\\":\\\"sup_12\\\",\\\"codAmount\\\":129.0}\",\n  \"payload_encoding\": \"string\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{rabbitUser}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{rabbitPassword}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('routé vers la file de M4', () => pm.expect(pm.response.json().routed).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Publier EXCHANGE_APPROVED (simule M6)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{rabbitUrl}}/api/exchanges/%2F/dropflow.events/publish",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"properties\": {\n    \"content_type\": \"application/json\",\n    \"delivery_mode\": 2\n  },\n  \"routing_key\": \"exchange.approved\",\n  \"payload\": \"{\\\"event\\\":\\\"EXCHANGE_APPROVED\\\",\\\"exchangeId\\\":19,\\\"originalOrderId\\\":1042,\\\"replacementProductId\\\":\\\"prd_901\\\"}\",\n  \"payload_encoding\": \"string\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{rabbitUser}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{rabbitPassword}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Publier un événement invalide (-> DLQ)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{rabbitUrl}}/api/exchanges/%2F/dropflow.events/publish",
+            "description": "Sans orderId : M4 fait un NACK sans requeue, le message part dans dropflow.logistics.dlq.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"properties\": {\n    \"content_type\": \"application/json\",\n    \"delivery_mode\": 2\n  },\n  \"routing_key\": \"order.confirmed\",\n  \"payload\": \"{\\\"event\\\":\\\"ORDER_CONFIRMED\\\",\\\"merchantId\\\":\\\"merch_42\\\"}\",\n  \"payload_encoding\": \"string\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{rabbitUser}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{rabbitPassword}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Lire PARCEL_DELIVERED dans la file M5",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{rabbitUrl}}/api/queues/%2F/dropflow.parcels.delivered/get",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"count\": 5,\n  \"ackmode\": \"ack_requeue_true\",\n  \"encoding\": \"auto\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{rabbitUser}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{rabbitPassword}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Lire la dead-letter queue de M4",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{rabbitUrl}}/api/queues/%2F/dropflow.logistics.dlq/get",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"count\": 5,\n  \"ackmode\": \"ack_requeue_true\",\n  \"encoding\": \"auto\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{rabbitUser}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{rabbitPassword}}"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. M4 - scénario nominal",
+      "item": [
+        {
+          "name": "1. GET collectes à faire",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/logistics/pickups?status=TO_COLLECT",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const list = pm.response.json();",
+                  "pm.test('au moins une collecte', () => pm.expect(list.length).to.be.above(0));",
+                  "if (list.length) { pm.collectionVariables.set('pickupId', list[0].id); pm.collectionVariables.set('parcelId', list[0].parcelId); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. PUT collect",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/logistics/pickups/{{pickupId}}/collect",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"logisticsAgentId\": \"agt_log_03\",\n  \"notes\": \"Récupéré chez le fournisseur\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 COLLECTED', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().status).to.eql('COLLECTED'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3. POST pack (bordereau)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/logistics/parcels/{{parcelId}}/pack",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"logisticsAgentId\": \"agt_log_03\",\n  \"carrierName\": \"Aramex Tunisie\",\n  \"packageWeightGrams\": 450,\n  \"dimensions\": \"20x15x8 cm\",\n  \"qualityNotes\": \"Produit conforme\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 PACKED', () => { pm.response.to.have.status(201); pm.expect(pm.response.json().status).to.eql('PACKED'); });",
+                  "pm.test('trackingNumber TN-xxxxxx', () => pm.expect(pm.response.json().trackingNumber).to.match(/^TN-\\d{6}$/));",
+                  "pm.collectionVariables.set('trackingNumber', pm.response.json().trackingNumber);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4. GET bordereau",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/logistics/parcels/{{parcelId}}/label",
+            "description": ""
+          }
+        },
+        {
+          "name": "5. PUT ship",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": "{{baseUrl}}/api/logistics/parcels/{{parcelId}}/ship",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 IN_TRANSIT', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().status).to.eql('IN_TRANSIT'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "6. PUT deliver (-> PARCEL_DELIVERED)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/logistics/parcels/{{parcelId}}/deliver",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codCollected\": 129.0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 DELIVERED', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().status).to.eql('DELIVERED'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "7. GET colis",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/logistics/parcels/{{parcelId}}",
+            "description": ""
+          }
+        },
+        {
+          "name": "8. GET tous les colis",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/logistics/parcels",
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. M4 - erreurs et cas alternatifs",
+      "item": [
+        {
+          "name": "409 - expédier deux fois",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": "{{baseUrl}}/api/logistics/parcels/{{parcelId}}/ship",
+            "description": "À lancer après l'étape 5 ou 6 : le colis n'est plus PACKED."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 Conflict', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "404 - collecte inconnue",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": "{{baseUrl}}/api/logistics/pickups/999999/collect",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "404 - colis inconnu",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": "{{baseUrl}}/api/logistics/parcels/999999/deliver",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 - pack invalide",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/logistics/parcels/{{parcelId}}/pack",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"carrierName\": \"\",\n  \"packageWeightGrams\": -5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 avec détail par champ', () => { pm.response.to.have.status(400); pm.expect(pm.response.json().errors).to.have.property('packageWeightGrams'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Livraison échouée (colis IN_TRANSIT)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/logistics/parcels/{{parcelId}}/fail",
+            "description": "Sur un colis IN_TRANSIT (nouvelle commande) : FAILED + événement shipment.failed.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Client absent après 2 passages\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Produit indisponible -> ANOMALY",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/logistics/pickups/{{pickupId}}/collect",
+            "description": "Sur une collecte TO_COLLECT (nouvelle commande).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"logisticsAgentId\": \"agt_log_03\",\n  \"productAvailable\": false,\n  \"notes\": \"Rupture chez le fournisseur\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8084"
+    },
+    {
+      "key": "rabbitUrl",
+      "value": "http://localhost:15672"
+    },
+    {
+      "key": "rabbitUser",
+      "value": "guest"
+    },
+    {
+      "key": "rabbitPassword",
+      "value": "guest"
+    },
+    {
+      "key": "pickupId",
+      "value": "1"
+    },
+    {
+      "key": "parcelId",
+      "value": "1"
+    },
+    {
+      "key": "trackingNumber",
+      "value": ""
+    }
+  ]
+}

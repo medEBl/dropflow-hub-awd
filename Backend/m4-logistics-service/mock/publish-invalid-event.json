@@ -1,0 +1,6 @@
+{
+  "properties": { "content_type": "application/json", "delivery_mode": 2 },
+  "routing_key": "order.confirmed",
+  "payload": "{\"event\":\"ORDER_CONFIRMED\",\"merchantId\":\"merch_42\"}",
+  "payload_encoding": "string"
+}
