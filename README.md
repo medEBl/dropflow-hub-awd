@@ -7,7 +7,7 @@ Mini-project AWD, ESPRIT, 2026-2027.
 | Member | Microservice |
 |---|---|
 | Eya Frikha | TBD |
-| Yasser Chebbi | TBD |
+| Yasser Chebbi | M1 — Product & Stock (MongoDB, RabbitMQ) |
 | Youssef Jaouani | TBD |
 | Mouhamed Ben Lakhel | M6 — Support & Exchange (MySQL) |
 | Houssaine Bouaziz | TBD |
@@ -27,7 +27,7 @@ Java 17 · Spring Boot 3.5.x · Spring Cloud 2025.0.x · Eureka · Spring Cloud 
 | Service | Port |
 |---|---|
 | API Gateway | 8080 |
-| M1 Products | 8081 |
+| M1 Products (Eureka name `produits-service`) | 8081 |
 | M2 Integration | 8082 |
 | M3 Orders & Call Center | 8083 |
 | M4 Logistics | 8084 |
