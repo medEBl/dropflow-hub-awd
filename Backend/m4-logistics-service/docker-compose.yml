@@ -1,67 +1,86 @@
-# Environnement Docker local du M4 : PostgreSQL dédié (logistics_db) + RabbitMQ + le microservice M4.
+# Environnement Docker du M4 — Logistique & Fulfillment (logistique-service) :
+#   PostgreSQL dédié (logistics_db) + RabbitMQ + le microservice M4.
+# Ce fichier ne lance QUE M4 et ses dépendances (M3 a son propre docker-compose dans son dossier).
 #
-#   Télécharger les images     : docker compose pull
-#   Infrastructure seule       : docker compose up -d logistics-db rabbitmq   (M4 lancé depuis IntelliJ, sans profil)
-#   Tout dans Docker           : IntelliJ > Maven > Lifecycle > package (crée target/*.jar)   puis   docker compose up -d
-#   Arrêter / tout effacer     : docker compose down      /   docker compose down -v (supprime aussi la base)
+# 1. Identifiants : copier .env.example en .env et y mettre un vrai mot de passe (le .env n'est jamais commité).
+#    docker compose refuse de démarrer si POSTGRES_PASSWORD est vide.
+# 2. Construire le jar  : mvnw.cmd -DskipTests package
+# 3. Démarrer           : docker compose up -d --build
+#    Infrastructure seule (M4 lancé depuis IntelliJ) : docker compose up -d logistics-db rabbitmq
+# 4. Arrêter            : docker compose down        (les données PostgreSQL restent dans le volume)
 #
-# Ports côté Windows : 5432, 5672, 15672, 8084 par défaut. Le service Windows "RabbitMQ" occupe 5672/15672 :
-#   Stop-Service RabbitMQ (PowerShell administrateur) avant docker compose up.
-# Pour cohabiter sans l'arrêter, changer seulement les ports côté Windows, par exemple :
-#   $env:RABBITMQ_AMQP_PORT=5673; $env:RABBITMQ_UI_PORT=15673; $env:M4_PORT=8094; docker compose up -d
-# (à l'intérieur du réseau Docker, les conteneurs se parlent toujours sur les ports standards).
+# Ports côté Windows : variables du .env (POSTGRES_PORT, RABBITMQ_AMQP_PORT, RABBITMQ_UI_PORT, M4_PORT).
+# À l'intérieur du réseau Docker, les conteneurs se parlent toujours sur les ports standards.
+name: m4-logistics
+
 services:
   logistics-db:
     image: postgres:16-alpine
-    container_name: logistics-db
+    container_name: m4-logistics-db
     environment:
-      POSTGRES_DB: logistics_db
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: ${POSTGRES_DB:-logistics_db}
+      POSTGRES_USER: ${POSTGRES_USER:-logistics}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD manquant - copier .env.example en .env et definir un mot de passe}
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
-      - logistics-data:/var/lib/postgresql/data
+      - logistics-data:/var/lib/postgresql/data      # données persistantes (conservées par docker compose down)
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d logistics_db"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
+      timeout: 5s
       retries: 10
+    restart: unless-stopped
 
   rabbitmq:
     image: rabbitmq:3-management
-    container_name: rabbitmq
+    container_name: m4-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
     ports:
       - "${RABBITMQ_AMQP_PORT:-5672}:5672"     # AMQP
-      - "${RABBITMQ_UI_PORT:-15672}:15672"     # console web (guest / guest)
+      - "${RABBITMQ_UI_PORT:-15672}:15672"     # console web
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
+      timeout: 10s
       retries: 10
+    restart: unless-stopped
 
-  # Le jar est construit par Maven (IntelliJ > package) puis exécuté dans l'image Java 17 officielle :
-  # pas de Dockerfile, la racine du service reste identique au modèle m3-order-callcenter.
   m4-logistics-service:
-    image: eclipse-temurin:17-jre
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: dropflow/m4-logistics-service:0.0.1-SNAPSHOT
     container_name: m4-logistics-service
-    working_dir: /app
-    command: ["java", "-jar", "/app/app.jar"]
-    volumes:
-      - ./target/m4-logistics-service-0.0.1-SNAPSHOT.jar:/app/app.jar:ro
     depends_on:
       logistics-db:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
     environment:
-      # Variables lues par application.properties : ${DB_URL}, ${RABBITMQ_HOST}, ${EUREKA_CLIENT_ENABLED}...
-      DB_URL: jdbc:postgresql://logistics-db:5432/logistics_db
-      DB_USER: postgres
-      DB_PASSWORD: postgres
+      # Lues par application.properties : mêmes identifiants que le conteneur PostgreSQL ci-dessus
+      DB_URL: jdbc:postgresql://logistics-db:5432/${POSTGRES_DB:-logistics_db}
+      DB_USER: ${POSTGRES_USER:-logistics}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD manquant}
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: "5672"
-      EUREKA_CLIENT_ENABLED: "false"     # pas d'Eureka dans ce compose (il est dans l'infrastructure commune)
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      # Eureka / Config Server de l'infrastructure commune, s'ils tournent sur le PC (sinon M4 fonctionne seul)
+      EUREKA_CLIENT_ENABLED: ${EUREKA_CLIENT_ENABLED:-false}
+      EUREKA_URL: ${EUREKA_URL:-http://host.docker.internal:8761/eureka}
+      CONFIG_SERVER_URL: ${CONFIG_SERVER_URL:-http://host.docker.internal:8888}
     ports:
       - "${M4_PORT:-8084}:8084"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8084/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      retries: 10
+    restart: unless-stopped
 
 volumes:
   logistics-data:

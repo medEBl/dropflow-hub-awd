@@ -295,14 +295,20 @@ netstat -ano | Select-String ":5672 |:15672 |:8084 |:5432 " | Select-String LIST
 ```
 Attendu : aucune ligne.
 
-**B.5 Démarrer et vérifier** :
+**B.5 Identifiants, puis démarrer et vérifier** : une seule fois, créer le `.env` (jamais commité) et y remplacer
+les deux `change-me-strong-password` par de vrais mots de passe. Sans `POSTGRES_PASSWORD`, `docker compose` refuse
+de démarrer. Ne pas lancer PostgreSQL avec le bouton **Run** de Docker Desktop (onglet Images) : ce bouton crée un
+conteneur SANS variables, d'où l'erreur `Database is uninitialized and superuser password is not specified`.
 ```powershell
-docker compose up -d
+copy .env.example .env
+```
+```powershell
+docker compose up -d --build
 ```
 ```powershell
 docker compose ps
 ```
-Attendu : `logistics-db` et `rabbitmq` en `Up (healthy)`, `m4-logistics-service` en `Up`.
+Attendu : projet `m4-logistics` ; `m4-logistics-db`, `m4-rabbitmq` et `m4-logistics-service` en `Up (healthy)`.
 ```powershell
 docker compose logs -f m4-logistics-service
 ```
@@ -315,24 +321,22 @@ Attendu : `status = UP`, avec `db` = PostgreSQL UP et `rabbit` UP.
 **B.6 Dérouler la même démo** : étape A.4 (files M5 / M7), puis étapes 1 à 8 ci-dessus, avec les mêmes
 URL. Seule l'étape 9 change, la base étant PostgreSQL :
 ```powershell
-docker exec -it logistics-db psql -U postgres -d logistics_db -c "select id, order_id, status, source_event_key, tracking_number from shipment;"
+docker exec -it m4-logistics-db psql -U logistics -d logistics_db -c "select id, order_id, status, source_event_key, tracking_number from shipment;"
 ```
 
 **B.7 Arrêter** :
 ```powershell
 docker compose down
 ```
-(`docker compose down -v` efface aussi la base). Les images restent dans Docker. Puis, pour revenir au
+(les données restent dans le volume `m4-logistics_logistics-data` ; `docker compose down -v` efface la base). Les images restent dans Docker. Puis, pour revenir au
 parcours A (PowerShell administrateur) :
 ```powershell
 Start-Service RabbitMQ
 ```
 
 **Variante sans arrêter le service Windows RabbitMQ ni IntelliJ** : changer seulement les ports côté Windows
-(dans le même PowerShell, avant `up`). Les conteneurs continuent de se parler sur les ports standards.
-```powershell
-$env:RABBITMQ_AMQP_PORT="5673"; $env:RABBITMQ_UI_PORT="15673"; $env:M4_PORT="8094"
-```
+dans le `.env` (`RABBITMQ_AMQP_PORT=5673`, `RABBITMQ_UI_PORT=15673`, `M4_PORT=8094`). Les conteneurs continuent de
+se parler sur les ports standards.
 ```powershell
 docker compose up -d
 ```

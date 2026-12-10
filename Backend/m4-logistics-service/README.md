@@ -448,7 +448,7 @@ Toutes les commandes se tapent **depuis le dossier du service**
 
 | | Parcours A — PC actuel | Parcours B — Docker complet |
 |---|---|---|
-| Base | H2 en mode PostgreSQL (profil `demo`) | PostgreSQL 16 (conteneur `logistics-db`) |
+| Base | H2 en mode PostgreSQL (profil `demo`) | PostgreSQL 16 (conteneur `m4-logistics-db`, identifiants dans `.env`) |
 | RabbitMQ | service Windows « RabbitMQ » | conteneur `rabbitmq` |
 | M4 | IntelliJ, configuration « M4 Logistique (demo) » | conteneur `eclipse-temurin:17-jre` qui exécute le jar |
 | Maven | panneau Maven d'IntelliJ | panneau Maven d'IntelliJ (pour produire le jar) |
