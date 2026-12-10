@@ -10,7 +10,7 @@ Mini-project AWD, ESPRIT, 2026-2027.
 | Yasser Chebbi | M1 — Product & Stock (MongoDB, RabbitMQ) |
 | Youssef Jaouani | TBD |
 | Mouhamed Ben Lakhel | M6 — Support & Exchange (MySQL) |
-| Houssaine Bouaziz | TBD |
+| Houssaine Bouaziz | M4 - orders |
 | Aziz Arfaoui | TBD |
 
 ## Stack
