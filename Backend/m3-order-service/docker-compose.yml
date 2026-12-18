@@ -43,6 +43,7 @@ services:
   # Le microservice M3 lui-meme (construit a partir du Dockerfile)
   m3-order-service:
     build: .
+    image: houssainee/m3-order-service:1.0   # nom de l'image (compte Docker Hub / depot : version), pour docker compose push
     container_name: m3-order-service
     depends_on:
       mysql:
