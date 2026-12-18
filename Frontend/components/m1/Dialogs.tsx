@@ -302,7 +302,7 @@ export function StockDialog({
         id="s-qty"
         hint={mode === "set" ? "Refusé si la valeur est inférieure au stock déjà réservé (inventaire)." : undefined}
       >
-        <input id="s-qty" required autoFocus type="number" min={mode === "restock" ? 1 : 0} max={10000000} value={quantity} onChange={(e) => setQuantity(e.target.value)} className="df-input df-mono" />
+        <input id="s-qty" required autoFocus type="number" min={mode === "restock" ? 1 : 0} max={10000000} value={quantity} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setQuantity(e.target.value)} className="df-input df-mono" />
       </Field>
       {mode === "restock" && (
         <Field label="Référence (facultatif)" id="s-ref" hint="Avec une référence, rejouer la même requête n'ajoute rien : le réapprovisionnement est idempotent.">
@@ -349,10 +349,10 @@ export function ReserveDialog({
       </p>
       <div className="grid grid-cols-2 gap-[1em]">
         <Field label="Quantité" id="r-qty">
-          <input id="r-qty" required autoFocus type="number" min={1} max={1000000} value={qty} onChange={(e) => setQty(e.target.value)} className="df-input df-mono" />
+          <input id="r-qty" required autoFocus type="number" min={1} max={1000000} value={qty} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setQty(e.target.value)} className="df-input df-mono" />
         </Field>
         <Field label="Durée (heures)" id="r-hours" hint="48 h par défaut, 8 760 h au plus.">
-          <input id="r-hours" type="number" min={1} max={8760} value={hours} onChange={(e) => setHours(e.target.value)} className="df-input df-mono" />
+          <input id="r-hours" type="number" min={1} max={8760} value={hours} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setHours(e.target.value)} className="df-input df-mono" />
         </Field>
       </div>
       {admin && (
