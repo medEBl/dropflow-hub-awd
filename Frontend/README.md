@@ -240,3 +240,32 @@ AUTH_SECRET=dev-only-secret-0123456789abcdef AUTH_DISABLED=true GATEWAY_URL=http
 ```
 
 `AUTH_DISABLED=true` ne doit jamais être utilisé hors d'un poste de développement.
+
+---
+
+## Espace M6 — Échanges & SAV (`/exchanges`)
+
+Écrans de l'echanges-service (M6) : liste des demandes avec compteurs par statut, création d'une demande, fiche d'une
+demande avec son cycle de vie (demande → inspection → décision) et **l'action permise au rôle connecté** :
+
+| Rôle (realm `dropflow`) | Ce qu'il voit / fait |
+| :--- | :--- |
+| `AGENT`, `SUPPORT`, `MERCHANT` | ouvrir une demande, l'annuler avant inspection (un marchand ne voit que ses demandes) |
+| `LOGISTICS` | inspecter le retour (état de l'article, remise en stock si intact) |
+| `ADMIN` | tout, dont approuver / refuser |
+
+La route `app/api/m6/[...path]` relaie `/api/exchanges/**` vers la Gateway en ajoutant le jeton Keycloak, ou vers M6 en
+direct avec `M6_API_URL=http://localhost:8086` (démonstration sans Eureka ni Gateway).
+
+Démonstration locale (Keycloak de l'équipe, M6 lancé sur 8086) :
+
+```bash
+# à la racine du dépôt : RabbitMQ + Keycloak (client dropflow-web, utilisateurs admin1, agent1, logistic1, merchant1…)
+docker compose --profile infra up -d
+cd Frontend
+npm install
+npm run dev          # .env.local : variables de .env.example + M6_API_URL=http://localhost:8086
+# http://localhost:3000/exchanges  — se connecter avec agent1 / agent1, logistic1 / logistic1, admin1 / admin1
+```
+
+Contrat de l'API : `Documentation/contracts/m6.md`.
