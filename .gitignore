@@ -34,3 +34,6 @@ venv/
 # ===== OS =====
 .DS_Store
 Thumbs.db
+
+# ===== Démonstrations locales =====
+**/demo/logs/

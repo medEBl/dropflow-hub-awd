@@ -1,0 +1,98 @@
+# DropFlow Hub — orchestration locale.
+#   docker compose --profile infra up -d     → RabbitMQ (+ bases ajoutées par chaque service)
+#   docker compose --profile all up -d --build → tout, y compris les services Spring
+# Chaque microservice ajoute sa base et son service dans sa propre PR (ports : voir README).
+
+x-spring-env: &spring-env
+  CONFIG_SERVER_URL: http://config-server:8888
+  EUREKA_URL: http://eureka-server:8761/eureka
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_USER: ${RABBITMQ_USER:-dropflow}
+  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-dropflow}
+  KEYCLOAK_ISSUER: ${KEYCLOAK_ISSUER:-http://localhost:8180/realms/dropflow}
+  KEYCLOAK_JWKS: ${KEYCLOAK_JWKS:-http://keycloak:8080/realms/dropflow/protocol/openid-connect/certs}
+  JAVA_OPTS: -Xms64m -Xmx256m
+
+services:
+  # ------------------------------------------------------------------ messagerie
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    profiles: [infra, all]
+    hostname: rabbitmq                     # le répertoire de données dépend du hostname : à garder stable
+    ports:
+      - "5672:5672"                        # AMQP
+      - "15672:15672"                      # console de gestion http://localhost:15672
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-dropflow}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-dropflow}
+    volumes: [rabbitmq-data:/var/lib/rabbitmq]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 20s
+
+  # ------------------------------------------------------------------ bases de données (1 par service)
+  m2-db:
+    image: postgres:16-alpine
+    profiles: [infra, all]
+    environment:
+      POSTGRES_DB: m2_integration_db
+      POSTGRES_USER: dropflow
+      POSTGRES_PASSWORD: ${M2_DB_PASSWORD:-dropflow}
+    ports: ["5437:5432"]
+    volumes: [m2-db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dropflow"]
+      interval: 5s
+      retries: 20
+
+  # ------------------------------------------------------------------ Spring Cloud
+  config-server:
+    build: ./Backend/config-server
+    profiles: [all]
+    ports: ["8888:8888"]
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka
+      JAVA_OPTS: -Xms64m -Xmx192m
+
+  eureka-server:
+    build: ./Backend/eureka-server
+    profiles: [all]
+    ports: ["8761:8761"]
+    environment:
+      JAVA_OPTS: -Xms64m -Xmx192m
+
+  api-gateway:
+    # Gateway de l'équipe (Backend/api-gateway, routes M1-M7 dans son application.yml).
+    build: ./Backend/api-gateway
+    profiles: [all]
+    ports: ["8080:8080"]
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka
+      JAVA_OPTS: -Xms64m -Xmx256m
+    depends_on:
+      eureka-server: { condition: service_started }
+
+  # ------------------------------------------------------------------ microservices
+  m2-integration-service:
+    build: ./Backend/m2-integration-service
+    profiles: [all]
+    ports: ["8082:8082"]
+    environment:
+      <<: *spring-env
+      DB_URL: jdbc:postgresql://m2-db:5432/m2_integration_db
+      DB_USER: dropflow
+      DB_PASSWORD: ${M2_DB_PASSWORD:-dropflow}
+      CLIENT_SECRET: ${M2_SERVICE_SECRET:-m2-integration-service-secret}
+      KEYCLOAK_TOKEN_URI: http://keycloak:8080/realms/dropflow/protocol/openid-connect/token
+    depends_on:
+      m2-db: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      config-server: { condition: service_started }
+      eureka-server: { condition: service_started }
+
+volumes:
+  rabbitmq-data:
+  m2-db-data:

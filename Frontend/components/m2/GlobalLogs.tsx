@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, ScrollText } from "lucide-react";
+import { ScrollText } from "lucide-react";
 import { M2Error, m2, type IntegrationLog, type LogType } from "@/lib/m2";
-import { useEnter } from "./motion";
-import { EmptyState, ErrorBanner, LOG_META, LogBadge, PageHeader, SearchInput, Skeleton, dateTime, timeAgo } from "./ui";
+import { useEnter, useFlipPill } from "./motion";
+import { ArrowChip, EmptyState, ErrorBanner, LogBadge, PageHeader, SearchInput, Skeleton, dateTime, timeAgo } from "./ui";
 
 type Group = "ALL" | "OK" | "ERR" | "WARN";
 const GROUPS: { id: Group; label: string; types: LogType[] | null }[] = [
@@ -44,23 +44,35 @@ export default function GlobalLogs() {
   }, [logs, group, query]);
 
   const root = useEnter<HTMLDivElement>();
+  const groups = useFlipPill<HTMLDivElement>([group, logs === null]);
 
   return (
-    <div ref={root} className="space-y-8">
+    <div ref={root} className="flex flex-col gap-[3em]">
       <PageHeader
         eyebrow="Traçabilité"
         title="Journal d'intégration"
         description="Tous les échanges avec les boutiques : webhooks reçus, signatures refusées, imports, quarantaines. Actualisé toutes les 3 secondes."
       />
 
-      <div data-anim className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-2">
+      <div data-reveal className="flex flex-col sm:flex-row sm:items-center justify-between gap-[0.75em] pb-[1.25em] border-b border-[var(--df-line)]">
+        <div ref={groups} className="df-seg is--light w-fit" role="tablist" aria-label="Type d'événement">
+          <span data-flip-bg className="df-seg__bg" />
           {GROUPS.map(({ id, label, types }) => {
             const n = (logs ?? []).filter((l) => !types || types.includes(l.type)).length;
             return (
-              <button key={id} onClick={() => setGroup(id)} className={`m2-chip ${group === id ? "m2-chip-on" : "m2-chip-off"}`}>
-                {label}
-                <span className="tabular-nums opacity-70">{n}</span>
+              <button
+                key={id}
+                role="tab"
+                aria-selected={group === id}
+                data-flip-item
+                data-flip-active={group === id ? "" : undefined}
+                onClick={() => setGroup(id)}
+                className="df-seg__item"
+              >
+                <span className="df-seg__label">
+                  {label}
+                  <span className="df-seg__count">{n}</span>
+                </span>
               </button>
             );
           })}
@@ -69,53 +81,46 @@ export default function GlobalLogs() {
       </div>
 
       {error && <ErrorBanner message={error} onRetry={load} />}
-      {!logs && !error && <Skeleton className="h-96" />}
+      {!logs && !error && <Skeleton className="h-[24em]" />}
       {logs && <Timeline logs={visible} showShop />}
     </div>
   );
 }
 
-/** Journal en frise chronologique (réutilisé dans la fiche boutique). */
+/** Journal en liste horodatée (réutilisé dans la fiche boutique). */
 export function Timeline({ logs, showShop = false }: { logs: IntegrationLog[]; showShop?: boolean }) {
   if (logs.length === 0) {
     return (
-      <div className="m2-panel">
+      <div className="df-card">
         <EmptyState icon={ScrollText} title="Journal vide" hint="Les événements apparaîtront ici dès qu'une boutique enverra un webhook." />
       </div>
     );
   }
   return (
-    <div className="m2-panel p-2 sm:p-3">
-      <ol className="relative">
-        {logs.map((log, i) => (
-          <li key={`${log.createdAt}-${i}`} data-anim className="group relative flex gap-4 px-3 py-3 rounded-xl hover:bg-white/[0.03] transition">
-            <div className="relative flex flex-col items-center pt-1.5">
-              <span className={`relative z-10 w-2.5 h-2.5 rounded-full ring-4 ring-[#0d0e13] ${LOG_META[log.type]?.dot ?? "bg-zinc-400"}`} />
-              {i < logs.length - 1 && <span className="absolute top-4 -bottom-5 w-px bg-white/[0.07]" />}
-            </div>
-            <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-4">
-              <div className="sm:w-44 shrink-0">
-                <LogBadge type={log.type} />
-              </div>
-              <p className="flex-1 min-w-0 text-sm text-zinc-300 break-words">{log.message}</p>
-              <div className="flex items-center gap-3 shrink-0">
-                <time className="text-[11px] text-zinc-500 tabular-nums whitespace-nowrap" title={dateTime(log.createdAt)}>
-                  {timeAgo(log.createdAt)}
-                </time>
-                {showShop && log.shopId && (
-                  <Link
-                    href={`/integrations/shops/${log.shopId}`}
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-brand-300 hover:text-orange-200 whitespace-nowrap"
-                  >
-                    Boutique
-                    <ArrowUpRight className="w-3 h-3" />
-                  </Link>
-                )}
-              </div>
-            </div>
-          </li>
-        ))}
-      </ol>
-    </div>
+    <ol className="df-card overflow-hidden">
+      {logs.map((log, i) => (
+        <li
+          key={`${log.createdAt}-${i}`}
+          data-reveal
+          className="grid grid-cols-1 sm:grid-cols-[3.5em_13em_1fr_auto] items-center gap-x-[1.25em] gap-y-[0.5em] px-[1.5em] py-[1.125em] border-b border-[var(--df-line)] last:border-b-0 transition-colors hover:bg-[var(--df-raised)]"
+        >
+          <span className="hidden sm:block df-mono text-[0.75em] text-[var(--df-muted)]">{String(i + 1).padStart(3, "0")}</span>
+          <div>
+            <LogBadge type={log.type} />
+          </div>
+          <p className="min-w-0 text-[0.9375em] leading-[1.45] break-words">{log.message}</p>
+          <div className="flex items-center gap-[0.75em] shrink-0">
+            <time className="df-mono text-[0.75em] text-[var(--df-muted)] whitespace-nowrap" title={dateTime(log.createdAt)}>
+              {timeAgo(log.createdAt)}
+            </time>
+            {showShop && log.shopId && (
+              <Link href={`/integrations/shops/${log.shopId}`} className="text-[0.875em]" title="Ouvrir la boutique" aria-label="Ouvrir la boutique">
+                <ArrowChip />
+              </Link>
+            )}
+          </div>
+        </li>
+      ))}
+    </ol>
   );
 }
