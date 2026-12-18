@@ -4,6 +4,7 @@ import com.esprit.microservice.order.client.DeductRequest;
 import com.esprit.microservice.order.client.ProductClient;
 import com.esprit.microservice.order.dto.CallRequest;
 import com.esprit.microservice.order.dto.CancelRequest;
+import com.esprit.microservice.order.dto.CloseRequest;
 import com.esprit.microservice.order.dto.ConfirmRequest;
 import com.esprit.microservice.order.dto.CustomerRequest;
 import com.esprit.microservice.order.dto.OrderItemRequest;
@@ -208,6 +209,18 @@ public class OrderService {
         Order saved = orderRepository.save(order);
         eventProducer.publishOrderCancelled(saved);   // ORDER_CANCELLED (journalisation M7)
         return OrderMapper.toResponse(saved);
+    }
+
+    // PUT /api/orders/{id}/close : commande livree -> CLOSED (lue par M6 avant un echange)
+    @Transactional
+    public OrderResponse close(Long id, CloseRequest request) {
+        Order order = findOrder(id);
+        if (order.getStatus() != OrderStatus.CONFIRMED) {   // on ne cloture qu'une commande confirmee
+            throw new ConflictException("Cloture impossible : la commande " + id
+                    + " est au statut " + order.getStatus());
+        }
+        changeStatus(order, OrderStatus.CLOSED, request.agentId());
+        return OrderMapper.toResponse(orderRepository.save(order));
     }
 
     // ---------- methodes privees ----------

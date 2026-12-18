@@ -140,6 +140,31 @@
         "url": "{{baseUrl}}/api/orders/{{outOfStockOrderId}}/confirm",
         "body": { "mode": "raw", "raw": "{ \"agentId\": \"agt_sana_12\", \"verifiedAddress\": \"Sousse\", \"notes\": \"test stock\" }" }
       }
+    },
+    {
+      "name": "14. Cloturer la commande confirmee (200)",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status 200', () => pm.response.to.have.status(200));",
+        "pm.test('Statut CLOSED', () => pm.expect(pm.response.json().status).to.eql('CLOSED'));"
+      ] } }],
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/orders/{{confirmOrderId}}/close",
+        "body": { "mode": "raw", "raw": "{ \"agentId\": \"agt_sana_12\" }" }
+      }
+    },
+    {
+      "name": "15. Cloturer une 2e fois (409)",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status 409', () => pm.response.to.have.status(409));"
+      ] } }],
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/orders/{{confirmOrderId}}/close",
+        "body": { "mode": "raw", "raw": "{ \"agentId\": \"agt_sana_12\" }" }
+      }
     }
   ]
 }

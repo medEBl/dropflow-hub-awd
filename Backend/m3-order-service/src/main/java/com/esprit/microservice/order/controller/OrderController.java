@@ -2,6 +2,7 @@ package com.esprit.microservice.order.controller;
 
 import com.esprit.microservice.order.dto.CallRequest;
 import com.esprit.microservice.order.dto.CancelRequest;
+import com.esprit.microservice.order.dto.CloseRequest;
 import com.esprit.microservice.order.dto.ConfirmRequest;
 import com.esprit.microservice.order.dto.HistoryResponse;
 import com.esprit.microservice.order.dto.OrderRequest;
@@ -86,5 +87,11 @@ public class OrderController {
     @PutMapping("/{id}/cancel")
     public OrderResponse cancel(@PathVariable Long id, @Valid @RequestBody CancelRequest request) {
         return orderService.cancel(id, request);
+    }
+
+    @Operation(summary = "Cloturer une commande livree (CONFIRMED -> CLOSED)")
+    @PutMapping("/{id}/close")
+    public OrderResponse close(@PathVariable Long id, @Valid @RequestBody CloseRequest request) {
+        return orderService.close(id, request);
     }
 }
