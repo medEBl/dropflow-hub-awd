@@ -1,0 +1,25 @@
+/* M1 · Produits & Stock : petits compléments au thème « Dock » de M2 (app/integrations/flow.css). Préfixe m1-. */
+.m1-kv { display: grid; grid-template-columns: minmax(8em, max-content) 1fr; gap: 0.875em 1.5em; font-size: 0.9375em; }
+.m1-kv dt { font-family: var(--font-df-mono), monospace; font-size: 0.75em; letter-spacing: 0.04em; text-transform: uppercase; color: var(--df-muted); padding-top: 0.2em; }
+.m1-kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+
+.m1-select { appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--df-muted) 50%), linear-gradient(135deg, var(--df-muted) 50%, transparent 50%); background-position: calc(100% - 1.25em) 50%, calc(100% - 0.9em) 50%; background-size: 0.35em 0.35em; background-repeat: no-repeat; padding-right: 2.5em; }
+.m1-check { display: flex; align-items: center; gap: 0.75em; font-size: 0.9375em; cursor: pointer; }
+.m1-check input { width: 1.125em; height: 1.125em; accent-color: var(--df-ink); }
+
+/* Barre de stock : disponible + réservé sur le stock physique */
+.m1-bar { display: flex; height: 0.375em; width: 100%; border-radius: 999px; overflow: hidden; background: var(--df-line); gap: 0.125em; }
+.m1-bar__avail { height: 100%; border-radius: 999px; background: var(--df-aqua); transition: width 0.6s var(--df-ease); }
+.m1-bar__avail[data-level="low"] { background: var(--df-amber); }
+.m1-bar__avail[data-level="out"] { background: var(--df-coral); }
+.m1-bar__res { height: 100%; border-radius: 999px; background: var(--df-sky); transition: width 0.6s var(--df-ease); }
+
+.m1-attr { display: inline-flex; align-items: center; padding: 0.2em 0.6em; border-radius: 999px; background: var(--df-raised); font-family: var(--font-df-mono), monospace; font-size: 0.6875em; letter-spacing: 0.02em; color: var(--df-text); white-space: nowrap; }
+
+.m1-dialog-wide { width: min(46em, 94vw); }
+.m1-variant-row { display: grid; grid-template-columns: 1.4fr 0.8fr 0.8fr 0.9fr 0.9fr auto; gap: 0.75em; align-items: end; }
+.m1-variant-row + .m1-variant-row { padding-top: 0.75em; border-top: 1px dashed var(--df-line); }
+@media (max-width: 760px) { .m1-variant-row { grid-template-columns: 1fr 1fr; } }
+
+.m1-stat { display: flex; flex-direction: column; gap: 0.75em; }
+.m1-actions { display: flex; flex-wrap: wrap; gap: 0.375em; justify-content: flex-end; }

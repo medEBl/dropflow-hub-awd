@@ -21,8 +21,9 @@ The Gateway resolves `lb://<name>` through the Eureka **VIP address**, not only 
 
 ## Keycloak realm
 
-The team frontend uses realm `dropflow` (client `dropflow-web`). M1 verifies the token issuer, and its default is realm `dropwear`.
-With the team Keycloak, start M1 with:
+The team frontend uses realm `dropflow` (client `dropflow-web`). M1 verifies the token issuer, and its default is now this same realm (`dropflow`).
+The realm file `Backend/keycloak/dropflow-realm.json` carries a `supplier1` user (role `SUPPLIER`, claim `supplier_id`) for M1.
+The defaults below only need overriding when M1 runs in a container (internal JWKS URL) or against another Keycloak:
 
 ```
 KEYCLOAK_ISSUER=http://localhost:8180/realms/dropflow
