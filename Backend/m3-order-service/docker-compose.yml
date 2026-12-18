@@ -19,9 +19,12 @@ services:
       timeout: 5s
       retries: 20
 
+  # RabbitMQ propre a M3, seulement pour travailler seul (profil "solo").
+  # Par defaut, M3 utilise le RabbitMQ commun de l'equipe (docker-compose.yml a la racine, port 5672).
   rabbitmq:
     image: rabbitmq:3-management
     container_name: m3-rabbitmq
+    profiles: [solo]
     ports:
       - "5673:5672"        # port AMQP cote PC (5672 est deja pris par un autre RabbitMQ)
       - "15673:15672"      # interface web http://localhost:15673 (guest / guest)
@@ -44,8 +47,6 @@ services:
     depends_on:
       mysql:
         condition: service_healthy      # attend que MySQL soit pret
-      rabbitmq:
-        condition: service_started
       m1-mock:
         condition: service_started
     environment:
@@ -54,8 +55,11 @@ services:
       MYSQL_PORT: 3306
       MYSQL_USER: root
       MYSQL_PASSWORD: root
-      RABBITMQ_HOST: rabbitmq
-      RABBITMQ_PORT: 5672
+      # RabbitMQ commun de l'equipe, publie sur le PC (host.docker.internal = le PC vu du conteneur)
+      RABBITMQ_HOST: ${RABBITMQ_HOST:-host.docker.internal}
+      RABBITMQ_PORT: ${RABBITMQ_PORT:-5672}
+      RABBITMQ_USER: ${RABBITMQ_USER:-dropflow}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-dropflow}
       M1_URL: http://m1-mock:8080       # a remplacer par le vrai M1 lors de l'integration
       EUREKA_ENABLED: "${EUREKA_ENABLED:-false}"   # Eureka desactive par defaut ; EUREKA_ENABLED=true pour l'activer
       EUREKA_URL: ${EUREKA_URL:-http://host.docker.internal:8761/eureka}   # host.docker.internal = le PC (hors du conteneur)
