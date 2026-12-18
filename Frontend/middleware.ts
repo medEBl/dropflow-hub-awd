@@ -1,5 +1,6 @@
 import { auth } from "@/auth";
 import { NextResponse } from "next/server";
+import { EXCHANGE_ROLES } from "@/lib/m6";
 
 /** Démonstration locale sans Keycloak : AUTH_DISABLED=true laisse tout passer. Jamais activé par défaut. */
 const AUTH_DISABLED = process.env.AUTH_DISABLED === "true";
@@ -26,8 +27,8 @@ const authMiddleware = auth((req) => {
     return NextResponse.redirect(new URL("/dashboard", nextUrl));
   }
 
-  // 2. Relais M2 : réponse JSON 401 plutôt qu'une redirection HTML vers /login
-  if (!isLoggedIn && nextUrl.pathname.startsWith("/api/m2")) {
+  // 2. Relais M2 / M6 : réponse JSON 401 plutôt qu'une redirection HTML vers /login
+  if (!isLoggedIn && (nextUrl.pathname.startsWith("/api/m2") || nextUrl.pathname.startsWith("/api/m6"))) {
     return NextResponse.json({ title: "Non authentifié", detail: "Session expirée : reconnectez-vous.", status: 401 }, { status: 401 });
   }
 
@@ -46,6 +47,10 @@ const authMiddleware = auth((req) => {
     // Espace M2 (intégrations boutiques)
     if (nextUrl.pathname.startsWith("/integrations") && !userRoles.some((role) => INTEGRATION_ROLES.includes(role))) {
       return NextResponse.redirect(new URL("/unauthorized?required=MERCHANT", nextUrl));
+    }
+    // Espace M6 (échanges / SAV)
+    if (nextUrl.pathname.startsWith("/exchanges") && !userRoles.some((role) => EXCHANGE_ROLES.includes(role))) {
+      return NextResponse.redirect(new URL("/unauthorized?required=AGENT", nextUrl));
     }
   }
 

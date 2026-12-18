@@ -37,6 +37,40 @@
   },
   "clients": [
     {
+      "clientId": "dropflow-web",
+      "name": "Frontend Next.js (Auth.js, code flow + PKCE)",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "dropflow-web-secret-key-2026",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "http://localhost:3000/api/auth/callback/keycloak"
+      ],
+      "webOrigins": [
+        "http://localhost:3000"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:3000/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "merchant_id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "config": {
+            "user.attribute": "merchant_id",
+            "claim.name": "merchant_id",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
       "clientId": "dropflow-swagger",
       "name": "Swagger UI / Postman / front (user logins)",
       "publicClient": true,
