@@ -1,0 +1,209 @@
+{
+  "realm": "dropflow",
+  "enabled": true,
+  "displayName": "DropFlow Hub",
+  "accessTokenLifespan": 3600,
+  "roles": {
+    "realm": [
+      {
+        "name": "ADMIN",
+        "description": "Platform administrator"
+      },
+      {
+        "name": "MERCHANT",
+        "description": "E-commerce merchant (alias ECOMMERCANT)"
+      },
+      {
+        "name": "AGENT",
+        "description": "Call-center agent (M3, M6)"
+      },
+      {
+        "name": "LOGISTICS",
+        "description": "Logistics agent: inspects returned items (M4, M6)"
+      },
+      {
+        "name": "SUPPORT",
+        "description": "Customer support (M7)"
+      },
+      {
+        "name": "SUPPLIER",
+        "description": "Supplier (alias FOURNISSEUR)"
+      },
+      {
+        "name": "SERVICE",
+        "description": "Service-to-service calls"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "dropflow-swagger",
+      "name": "Swagger UI / Postman (test logins)",
+      "publicClient": true,
+      "directAccessGrantsEnabled": true,
+      "standardFlowEnabled": true,
+      "redirectUris": [
+        "http://localhost:8086/*",
+        "http://localhost:8080/*"
+      ],
+      "webOrigins": [
+        "http://localhost:8086",
+        "http://localhost:8080"
+      ],
+      "protocolMappers": [
+        {
+          "name": "merchant_id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "config": {
+            "user.attribute": "merchant_id",
+            "claim.name": "merchant_id",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "admin1",
+      "enabled": true,
+      "email": "admin1@dropflow.local",
+      "emailVerified": true,
+      "firstName": "Amine",
+      "lastName": "Admin",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "admin1",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "ADMIN",
+        "default-roles-dropflow"
+      ]
+    },
+    {
+      "username": "agent1",
+      "enabled": true,
+      "email": "agent1@dropflow.local",
+      "emailVerified": true,
+      "firstName": "Sara",
+      "lastName": "Agent",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "agent1",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "AGENT",
+        "default-roles-dropflow"
+      ]
+    },
+    {
+      "username": "logistic1",
+      "enabled": true,
+      "email": "logistic1@dropflow.local",
+      "emailVerified": true,
+      "firstName": "Karim",
+      "lastName": "Logistique",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "logistic1",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "LOGISTICS",
+        "default-roles-dropflow"
+      ]
+    },
+    {
+      "username": "support1",
+      "enabled": true,
+      "email": "support1@dropflow.local",
+      "emailVerified": true,
+      "firstName": "Ines",
+      "lastName": "Support",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "support1",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "SUPPORT",
+        "default-roles-dropflow"
+      ]
+    },
+    {
+      "username": "merchant1",
+      "enabled": true,
+      "email": "merchant1@dropflow.local",
+      "emailVerified": true,
+      "firstName": "Mehdi",
+      "lastName": "Shop",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "merchant1",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "MERCHANT",
+        "default-roles-dropflow"
+      ],
+      "attributes": {
+        "merchant_id": [
+          "mrc_007"
+        ]
+      }
+    },
+    {
+      "username": "merchant2",
+      "enabled": true,
+      "email": "merchant2@dropflow.local",
+      "emailVerified": true,
+      "firstName": "Nour",
+      "lastName": "Boutique",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "merchant2",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "MERCHANT",
+        "default-roles-dropflow"
+      ],
+      "attributes": {
+        "merchant_id": [
+          "mrc_008"
+        ]
+      }
+    }
+  ],
+  "components": {
+    "org.keycloak.userprofile.UserProfileProvider": [
+      {
+        "providerId": "declarative-user-profile",
+        "subComponents": {},
+        "config": {
+          "kc.user.profile.config": [
+            "{\"attributes\": [{\"name\": \"username\", \"displayName\": \"${username}\", \"validations\": {\"length\": {\"min\": 3, \"max\": 255}, \"username-prohibited-characters\": {}, \"up-username-not-idn-homograph\": {}}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\", \"user\"]}, \"multivalued\": false}, {\"name\": \"email\", \"displayName\": \"${email}\", \"validations\": {\"email\": {}, \"length\": {\"max\": 255}}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\", \"user\"]}, \"multivalued\": false}, {\"name\": \"firstName\", \"displayName\": \"${firstName}\", \"validations\": {\"length\": {\"max\": 255}, \"person-name-prohibited-characters\": {}}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\", \"user\"]}, \"multivalued\": false}, {\"name\": \"lastName\", \"displayName\": \"${lastName}\", \"validations\": {\"length\": {\"max\": 255}, \"person-name-prohibited-characters\": {}}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\", \"user\"]}, \"multivalued\": false}, {\"name\": \"merchant_id\", \"displayName\": \"Merchant id (DropFlow)\", \"validations\": {\"length\": {\"max\": 64}}, \"permissions\": {\"view\": [\"admin\", \"user\"], \"edit\": [\"admin\"]}, \"multivalued\": false}], \"groups\": []}"
+          ]
+        }
+      }
+    ]
+  }
+}

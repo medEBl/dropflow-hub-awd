@@ -107,6 +107,15 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 "An unexpected error occurred", req.getRequestURI());
     }
 
+    /** Actor field missing and no token to take it from (security disabled): same shape as a validation error. */
+    @ExceptionHandler(MissingActorException.class)
+    public ProblemDetail handleMissingActor(MissingActorException ex, HttpServletRequest req) {
+        ProblemDetail pd = problem(HttpStatus.BAD_REQUEST, "validation-error", "Validation failed",
+                "The request body contains invalid fields", req.getRequestURI());
+        pd.setProperty("errors", Map.of(ex.getField(), "must not be blank"));
+        return pd;
+    }
+
     /** 400 on @Valid body: one entry per invalid field. */
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException ex, HttpHeaders headers,

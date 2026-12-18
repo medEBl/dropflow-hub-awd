@@ -1,0 +1,20 @@
+# Local Keycloak for testing M6 security (S8) until the team adds Keycloak to the root docker-compose.yml.
+# Same address as the team plan: http://localhost:8180, realm "dropflow". Admin console: admin / admin.
+#   cd Backend/echanges-service/keycloak
+#   docker compose up -d
+# The realm (roles, Swagger client, one test user per role) is imported from dropflow-realm.json on first start.
+name: m6-keycloak
+
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4
+    container_name: m6-keycloak
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HTTP_PORT: 8080
+    ports:
+      - "8180:8080"
+    volumes:
+      - ./dropflow-realm.json:/opt/keycloak/data/import/dropflow-realm.json:ro

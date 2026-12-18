@@ -37,10 +37,14 @@ public class MockCommandesController {
         if (orderId.startsWith("ord_missing")) {
             return ResponseEntity.notFound().build();
         }
+        if (orderId.startsWith("ord_badid")) {
+            return ResponseEntity.badRequest().build(); // what the real M3 answers for a non-numeric id
+        }
         if (orderId.startsWith("ord_down")) {
             return ResponseEntity.status(503).build();
         }
-        String status = orderId.startsWith("ord_shipped") ? "SHIPPED" : "DELIVERED";
+        // Same statuses as the real M3: CONFIRMED = not delivered yet, CLOSED = delivered
+        String status = orderId.startsWith("ord_shipped") ? "CONFIRMED" : "CLOSED";
         return ResponseEntity.ok(new OrderView(orderId, status, LINES));
     }
 }

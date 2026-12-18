@@ -19,12 +19,12 @@ public record CreateExchangeRequest(
         @NotBlank @Size(max = 64)
         String productId,
 
-        @Schema(example = "mrc_007")
+        @Schema(description = "Merchant owning the order. For a caller with only the MERCHANT role, replaced by the token's merchant_id", example = "mrc_007")
         @NotBlank @Size(max = 64)
         String merchantId,
 
-        @Schema(description = "Merchant or call-center agent opening the request", example = "agt_call_07")
-        @NotBlank @Size(max = 64)
+        @Schema(description = "Who opens the request. With a Keycloak token this is ignored and taken from the token (preferred_username); required only when security is disabled", example = "agt_call_07")
+        @Size(max = 64)
         String requestedBy,
 
         @Schema(example = "WRONG_SIZE")
@@ -43,4 +43,9 @@ public record CreateExchangeRequest(
         @Size(max = 64)
         String replacementProductId
 ) {
+
+    public CreateExchangeRequest withActor(String requestedBy, String merchantId) {
+        return new CreateExchangeRequest(orderId, productId, merchantId, requestedBy, reason, description, quantity,
+                replacementProductId);
+    }
 }

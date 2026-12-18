@@ -4,15 +4,14 @@ import com.dropflow.echangesservice.entity.enums.ItemCondition;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.AssertTrue;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 /** Body of POST /api/exchanges/{id}/inspect. */
 public record InspectionRequest(
 
-        @Schema(example = "agt_log_03")
-        @NotBlank @Size(max = 64)
+        @Schema(description = "With a Keycloak token this is ignored and taken from the token (preferred_username); required only when security is disabled", example = "agt_log_03")
+        @Size(max = 64)
         String inspectorAgentId,
 
         @Schema(example = "INTACT_SEALED")
@@ -34,5 +33,9 @@ public record InspectionRequest(
     @AssertTrue(message = "restockEligible can only be true when itemCondition is INTACT_SEALED or INTACT_OPENED")
     public boolean isRestockConsistent() {
         return itemCondition == null || restockEligible == null || !restockEligible || itemCondition.isIntact();
+    }
+
+    public InspectionRequest withInspector(String inspectorAgentId) {
+        return new InspectionRequest(inspectorAgentId, itemCondition, restockEligible, notes);
     }
 }
