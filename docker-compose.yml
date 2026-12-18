@@ -88,6 +88,19 @@ services:
       interval: 5s
       retries: 20
 
+  m6-db:
+    image: mysql:8.0
+    profiles: [infra, all]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${M6_DB_PASSWORD:-root}
+      MYSQL_DATABASE: dropflow_echanges
+    ports: ["3309:3306"]                   # 3306 = XAMPP (M6 en local), 3307/3308 = M3
+    volumes: [m6-db-data:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -p$$MYSQL_ROOT_PASSWORD"]
+      interval: 5s
+      retries: 20
+
   # ------------------------------------------------------------------ Spring Cloud
   config-server:
     build: ./Backend/config-server
@@ -151,7 +164,33 @@ services:
       rabbitmq: { condition: service_healthy }
       eureka-server: { condition: service_started }
 
+  echanges-service:
+    # M6 : demandes d'échange et inspections des retours (contrat : Documentation/contracts/m6.md).
+    build: ./Backend/echanges-service
+    profiles: [all]
+    ports: ["8086:8086"]
+    environment:
+      <<: *spring-env
+      DB_URL: jdbc:mysql://m6-db:3306/dropflow_echanges?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      DB_USER: root
+      DB_PASSWORD: ${M6_DB_PASSWORD:-root}
+      DB_DIALECT: org.hibernate.dialect.MySQLDialect   # vrai MySQL 8 (en local : MariaDB de XAMPP)
+      DB_PRODUCT: MySQL
+      DB_MAJOR: "8"
+      DB_MINOR: "0"
+      # M1 n'existe pas encore : le profil mock fait servir son stub par M6 lui-même ;
+      # M3 reste le vrai (URL vide = commandes-service trouvé par Eureka). Retirer les 2 lignes quand M1 arrive.
+      SPRING_PROFILES_ACTIVE: mock
+      DROPFLOW_CLIENTS_COMMANDES_SERVICE_URL: ""
+    depends_on:
+      m6-db: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      config-server: { condition: service_started }
+      eureka-server: { condition: service_started }
+      keycloak: { condition: service_healthy }
+
 volumes:
   rabbitmq-data:
   m2-db-data:
   m3-db-data:
+  m6-db-data:
