@@ -50,6 +50,9 @@ public final class ProductDtos {
             @Size(max = 4000) String description,
             @Schema(example = "Dropwear")
             @Size(max = 100) String brand,
+            @Schema(description = "Lien http(s) vers la photo du produit (facultatif, 2000 caractères au plus). Vide à la mise à jour : retire l'image.",
+                    example = "https://cdn.example.com/hoodie-boxy.jpg")
+            @Size(max = 2000) @Pattern(regexp = "^(https?://\\S+)?$", message = "lien http(s) sans espace") String imageUrl,
             @Schema(example = "HOODIE")
             @Size(max = 100) String category,
             /** Optionnel pour un SUPPLIER (dérivé du jeton), obligatoire pour un ADMIN. */
@@ -68,6 +71,9 @@ public final class ProductDtos {
             @Size(min = 1, max = 200) String name,
             @Size(max = 4000) String description,
             @Size(max = 100) String brand,
+            @Schema(description = "Lien http(s) vers la photo du produit (facultatif, 2000 caractères au plus). Vide à la mise à jour : retire l'image.",
+                    example = "https://cdn.example.com/hoodie-boxy.jpg")
+            @Size(max = 2000) @Pattern(regexp = "^(https?://\\S+)?$", message = "lien http(s) sans espace") String imageUrl,
             @Size(max = 100) String category,
             @Size(max = 30) Map<String, String> attributes) {
     }
@@ -101,6 +107,7 @@ public final class ProductDtos {
             String name,
             String description,
             String brand,
+            String imageUrl,
             String category,
             String currency,
             ProductStatus status,

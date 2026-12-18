@@ -33,6 +33,8 @@ export interface Product {
   name: string;
   description: string | null;
   brand: string | null;
+  /** Lien http(s) vers la photo (absent des anciens produits). */
+  imageUrl?: string | null;
   category: string | null;
   currency: string;
   status: ProductStatus;
@@ -99,6 +101,7 @@ export interface CreateProduct {
   name: string;
   description?: string;
   brand?: string;
+  imageUrl?: string;
   category?: string;
   supplierId?: string;
   currency?: string;
@@ -277,7 +280,7 @@ export const products = {
   get: (id: string) => m1<Product>(`products/${enc(id.trim())}`),
   bySku: (sku: string) => m1(`products/sku/${enc(sku.trim())}`),
   create: (body: CreateProduct) => m1<Product>("products", json("POST", body)),
-  update: (id: string, body: { name?: string; description?: string; brand?: string; category?: string }) =>
+  update: (id: string, body: { name?: string; description?: string; brand?: string; imageUrl?: string; category?: string }) =>
     m1<Product>(`products/${enc(id)}`, json("PUT", body)),
   setStatus: (id: string, status: ProductStatus) => m1<Product>(`products/${enc(id)}/status`, json("PATCH", { status })),
   addVariant: (id: string, body: VariantInput) => m1<Product>(`products/${enc(id)}/variants`, json("POST", body)),
