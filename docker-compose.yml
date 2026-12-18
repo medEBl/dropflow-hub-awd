@@ -75,6 +75,19 @@ services:
       interval: 5s
       retries: 20
 
+  m3-db:
+    image: mysql:8.0
+    profiles: [infra, all]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${M3_DB_PASSWORD:-root}
+      MYSQL_DATABASE: m3_orders_db
+    ports: ["3308:3306"]                   # 3307 est pris par la stack locale de M3 (Backend/m3-order-service)
+    volumes: [m3-db-data:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -p$$MYSQL_ROOT_PASSWORD"]
+      interval: 5s
+      retries: 20
+
   # ------------------------------------------------------------------ Spring Cloud
   config-server:
     build: ./Backend/config-server
@@ -121,6 +134,24 @@ services:
       eureka-server: { condition: service_started }
       keycloak: { condition: service_healthy }
 
+  m3-order-service:
+    build: ./Backend/m3-order-service
+    profiles: [all]
+    ports: ["8083:8083"]
+    environment:
+      <<: *spring-env
+      EUREKA_ENABLED: "true"
+      MYSQL_HOST: m3-db
+      MYSQL_PORT: 3306
+      MYSQL_USER: root
+      MYSQL_PASSWORD: ${M3_DB_PASSWORD:-root}
+      M1_URL: ""                           # vide = M1 trouve par Eureka (produits-service)
+    depends_on:
+      m3-db: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      eureka-server: { condition: service_started }
+
 volumes:
   rabbitmq-data:
   m2-db-data:
+  m3-db-data:
