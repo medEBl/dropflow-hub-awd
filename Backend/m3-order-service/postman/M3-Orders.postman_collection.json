@@ -5,9 +5,68 @@
   },
   "variable": [
     { "key": "baseUrl", "value": "http://localhost:8083" },
-    { "key": "orderId", "value": "1" }
+    { "key": "orderId", "value": "1" },
+    { "key": "keycloakTokenUrl", "value": "http://localhost:8180/realms/dropflow/protocol/openid-connect/token" },
+    { "key": "token", "value": "" },
+    { "key": "logisticToken", "value": "" },
+    { "key": "merchantToken", "value": "" }
   ],
+  "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
   "item": [
+    {
+      "name": "0a. Token Keycloak agent1 (200)",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status 200', () => pm.response.to.have.status(200));",
+        "pm.collectionVariables.set('token', pm.response.json().access_token);"
+      ] } }],
+      "request": {
+        "auth": { "type": "noauth" },
+        "method": "POST",
+        "url": "{{keycloakTokenUrl}}",
+        "body": { "mode": "urlencoded", "urlencoded": [
+          { "key": "grant_type", "value": "password" },
+          { "key": "client_id", "value": "dropflow-swagger" },
+          { "key": "username", "value": "agent1" },
+          { "key": "password", "value": "agent1" }
+        ] }
+      }
+    },
+    {
+      "name": "0b. Token Keycloak logistic1 (200)",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status 200', () => pm.response.to.have.status(200));",
+        "pm.collectionVariables.set('logisticToken', pm.response.json().access_token);"
+      ] } }],
+      "request": {
+        "auth": { "type": "noauth" },
+        "method": "POST",
+        "url": "{{keycloakTokenUrl}}",
+        "body": { "mode": "urlencoded", "urlencoded": [
+          { "key": "grant_type", "value": "password" },
+          { "key": "client_id", "value": "dropflow-swagger" },
+          { "key": "username", "value": "logistic1" },
+          { "key": "password", "value": "logistic1" }
+        ] }
+      }
+    },
+    {
+      "name": "0c. Token Keycloak merchant1 (200)",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status 200', () => pm.response.to.have.status(200));",
+        "pm.collectionVariables.set('merchantToken', pm.response.json().access_token);"
+      ] } }],
+      "request": {
+        "auth": { "type": "noauth" },
+        "method": "POST",
+        "url": "{{keycloakTokenUrl}}",
+        "body": { "mode": "urlencoded", "urlencoded": [
+          { "key": "grant_type", "value": "password" },
+          { "key": "client_id", "value": "dropflow-swagger" },
+          { "key": "username", "value": "merchant1" },
+          { "key": "password", "value": "merchant1" }
+        ] }
+      }
+    },
     {
       "name": "1. Creer une commande (201)",
       "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
@@ -148,6 +207,7 @@
         "pm.test('Statut CLOSED', () => pm.expect(pm.response.json().status).to.eql('CLOSED'));"
       ] } }],
       "request": {
+        "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{logisticToken}}", "type": "string" }] },
         "method": "PUT",
         "header": [{ "key": "Content-Type", "value": "application/json" }],
         "url": "{{baseUrl}}/api/orders/{{confirmOrderId}}/close",
@@ -160,10 +220,35 @@
         "pm.test('Status 409', () => pm.response.to.have.status(409));"
       ] } }],
       "request": {
+        "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{logisticToken}}", "type": "string" }] },
         "method": "PUT",
         "header": [{ "key": "Content-Type", "value": "application/json" }],
         "url": "{{baseUrl}}/api/orders/{{confirmOrderId}}/close",
         "body": { "mode": "raw", "raw": "{ \"agentId\": \"agt_sana_12\" }" }
+      }
+    },
+    {
+      "name": "16. Sans token (401)",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status 401', () => pm.response.to.have.status(401));"
+      ] } }],
+      "request": {
+        "auth": { "type": "noauth" },
+        "method": "GET",
+        "url": "{{baseUrl}}/api/orders"
+      }
+    },
+    {
+      "name": "17. merchant1 confirme une commande (403)",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status 403', () => pm.response.to.have.status(403));"
+      ] } }],
+      "request": {
+        "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{merchantToken}}", "type": "string" }] },
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/orders/{{orderId}}/confirm",
+        "body": { "mode": "raw", "raw": "{ \"agentId\": \"merchant1\", \"verifiedAddress\": \"Tunis\" }" }
       }
     }
   ]
