@@ -269,3 +269,37 @@ npm run dev          # .env.local : variables de .env.example + M6_API_URL=http:
 ```
 
 Contrat de l'API : `Documentation/contracts/m6.md`.
+
+## Espace M1 — Produits & Stock (`/products`)
+
+Écrans du m1-product-service (M1) : catalogue fournisseurs avec prix de gros, stock par variante (SKU), réservation de
+stock pour les marchands et journal des mouvements. Chaque écran n'affiche que ce que **le rôle connecté** a le droit de
+faire, comme le fait l'API (la sécurité reste côté M1, jamais désactivée) :
+
+| Rôle (realm `dropflow`) | Ce qu'il voit / fait |
+| :--- | :--- |
+| `SUPPLIER` | publier un produit (brouillon ou actif), modifier, archiver, ajouter / modifier une variante, réapprovisionner, corriger l'inventaire, voir le stock physique et réservé et le journal des mouvements — sur **ses** produits |
+| `MERCHANT` | parcourir les produits actifs (stock disponible uniquement), réserver du stock, consulter et annuler **ses** réservations |
+| `ADMIN` | tout, sur tous les produits |
+
+Les autres rôles sont renvoyés vers la page « Accès refusé » (RBAC dans `middleware.ts`). La déduction de stock
+(`/deduct`) est réservée à M3 (rôle `SERVICE`) : elle n'a volontairement pas d'écran.
+
+Fichiers : `lib/m1.ts` (client typé), `app/api/m1/[...path]/route.ts` (relais qui ajoute le jeton Keycloak, limité à
+`/api/products/**`), `app/products/**` (pages), `components/m1/**` (catalogue, fiche produit, boîtes de dialogue).
+Le relais vise la Gateway (`/api/products/**` → `produits-service`) ou M1 en direct avec `M1_API_URL=http://localhost:8081`.
+Contrairement à M2 et M6, M1 n'a **pas** de mode `AUTH_DISABLED` : son API exige toujours un jeton Keycloak.
+
+Démonstration locale (Keycloak de l'équipe, M1 lancé sur 8081) :
+
+```bash
+# à la racine du dépôt : RabbitMQ + Keycloak + MongoDB de M1
+docker compose --profile infra up -d
+# M1 : voir Backend/m1-product-service/README.md (KEYCLOAK_ISSUER=http://localhost:8180/realms/dropflow)
+cd Frontend
+npm install
+npm run dev          # .env.local : variables de .env.example + M1_API_URL=http://localhost:8081
+# http://localhost:3000/products  — se connecter avec supplier1 / supplier1, merchant1 / merchant1, admin1 / admin1
+```
+
+Contrat de l'API : `Documentation/contracts/m1-product-stock/`.
