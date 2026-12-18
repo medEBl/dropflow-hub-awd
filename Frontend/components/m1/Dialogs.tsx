@@ -12,7 +12,7 @@ import {
   type Variant,
   type VariantInput,
 } from "@/lib/m1";
-import { Field, Modal } from "./ui";
+import { Field, Modal, ProductImage } from "./ui";
 
 /** Exécute l'appel d'une boîte de dialogue : gère l'état « en cours », l'erreur affichée dans la fenêtre, et la fermeture. */
 function useSubmit<T>(run: () => Promise<T>, done: (result: T) => void) {
@@ -104,12 +104,36 @@ function VariantFields({
   );
 }
 
+/** Champ « Image (lien) » commun à la publication et à la modification, avec un aperçu dès que le lien semble complet. */
+function ImageUrlField({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
+  const looksComplete = /^https?:\/\/[^\s/]+\.[^\s/]+\S*$/.test(value.trim());
+  return (
+    <Field label="Image (lien)" id={id} hint="Lien https:// vers une photo du produit. Laisser vide : aucune image.">
+      <div className="flex items-center gap-[0.75em]">
+        <input
+          id={id}
+          type="url"
+          maxLength={2000}
+          pattern="https?://\S+"
+          title="Un lien commençant par http:// ou https://, sans espace"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder="https://…/hoodie-boxy.jpg"
+          className="df-input df-mono"
+        />
+        {looksComplete && <ProductImage url={value.trim()} />}
+      </div>
+    </Field>
+  );
+}
+
 // ---------------------------------------------------------------------------- publier un produit
 export function PublishProductDialog({ roles, onClose, onCreated }: { roles: string[]; onClose: () => void; onCreated: (p: Product) => void }) {
   const admin = can.isAdmin(roles);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [brand, setBrand] = useState("");
+  const [imageUrl, setImageUrl] = useState("");
   const [category, setCategory] = useState("");
   const [currency, setCurrency] = useState("TND");
   const [supplierId, setSupplierId] = useState("");
@@ -122,6 +146,7 @@ export function PublishProductDialog({ roles, onClose, onCreated }: { roles: str
         name: name.trim(),
         description: description.trim() || undefined,
         brand: brand.trim() || undefined,
+        imageUrl: imageUrl.trim() || undefined,
         category: category.trim() || undefined,
         currency,
         supplierId: admin ? supplierId.trim() || undefined : undefined,
@@ -147,6 +172,7 @@ export function PublishProductDialog({ roles, onClose, onCreated }: { roles: str
       <Field label="Description" id="p-description">
         <textarea id="p-description" maxLength={4000} rows={3} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Hoodie coton épais, coupe oversize." className="df-input" />
       </Field>
+      <ImageUrlField id="p-image" value={imageUrl} onChange={setImageUrl} />
       <div className="grid grid-cols-2 gap-[1em]">
         <Field label="Devise" id="p-currency">
           <select id="p-currency" value={currency} onChange={(e) => setCurrency(e.target.value)} className="df-input m1-select">
@@ -208,9 +234,11 @@ export function EditProductDialog({ product, onClose, onDone }: { product: Produ
   const [name, setName] = useState(product.name);
   const [description, setDescription] = useState(product.description ?? "");
   const [brand, setBrand] = useState(product.brand ?? "");
+  const [imageUrl, setImageUrl] = useState(product.imageUrl ?? "");
   const [category, setCategory] = useState(product.category ?? "");
   const { busy, error, submit } = useSubmit(
-    () => products.update(product.id, { name: name.trim(), description, brand, category }),
+    // imageUrl vide = retirer l'image (M1 traite la chaîne vide comme « pas d'image »)
+    () => products.update(product.id, { name: name.trim(), description, brand, imageUrl: imageUrl.trim(), category }),
     onDone
   );
   return (
@@ -229,6 +257,7 @@ export function EditProductDialog({ product, onClose, onDone }: { product: Produ
       <Field label="Description" id="e-description">
         <textarea id="e-description" maxLength={4000} rows={4} value={description} onChange={(e) => setDescription(e.target.value)} className="df-input" />
       </Field>
+      <ImageUrlField id="e-image" value={imageUrl} onChange={setImageUrl} />
     </Modal>
   );
 }

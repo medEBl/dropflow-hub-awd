@@ -46,6 +46,9 @@ public class Product {
 
     private String brand;
 
+    /** Lien http(s) vers la photo du produit (aucun fichier n'est stocké par M1). */
+    private String imageUrl;
+
     private String category;
 
     private String currency;

@@ -17,7 +17,7 @@ import {
   type ProductStatus,
 } from "@/lib/m1";
 import { PublishProductDialog } from "./Dialogs";
-import { Attrs, ProductStatusBadge, StockBadge } from "./ui";
+import { Attrs, ProductImage, ProductStatusBadge, StockBadge } from "./ui";
 
 const PAGE_SIZE = 12;
 const SEGMENTS: ProductStatus[] = ["ACTIVE", "DRAFT", "ARCHIVED"];
@@ -225,12 +225,15 @@ export default function ProductsClient({ roles, userId }: { roles: string[]; use
                       onKeyDown={(ev) => ev.key === "Enter" && router.push(`/products/${p.id}`)}
                     >
                       <td>
-                        <div className="flex flex-col gap-[0.25em]">
-                          <span className="font-semibold">{p.name}</span>
-                          <span className="df-small df-mono">
-                            {p.id}
-                            {p.brand ? ` · ${p.brand}` : ""}
-                          </span>
+                        <div className="flex items-center gap-[0.875em]">
+                          <ProductImage url={p.imageUrl} />
+                          <div className="flex flex-col gap-[0.25em]">
+                            <span className="font-semibold">{p.name}</span>
+                            <span className="df-small df-mono">
+                              {p.id}
+                              {p.brand ? ` · ${p.brand}` : ""}
+                            </span>
+                          </div>
                         </div>
                       </td>
                       <td>{p.category || "—"}</td>

@@ -115,7 +115,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Hoodie Postman\",\n  \"description\": \"Hoodie coton épais, coupe oversize.\",\n  \"brand\": \"Dropwear\",\n  \"category\": \"HOODIE\",\n  \"currency\": \"TND\",\n  \"variants\": [\n    {\n      \"sku\": \"{{sku1}}\",\n      \"attributes\": {\n        \"size\": \"M\",\n        \"color\": \"Black\"\n      },\n      \"wholesalePrice\": 34.5,\n      \"initialStock\": 100,\n      \"lowStockThreshold\": 10\n    }\n  ]\n}",
+              "raw": "{\n  \"name\": \"Hoodie Postman\",\n  \"description\": \"Hoodie coton épais, coupe oversize.\",\n  \"brand\": \"Dropwear\",\n  \"imageUrl\": \"https://picsum.photos/seed/hoodie-boxy/600/600\",\n  \"category\": \"HOODIE\",\n  \"currency\": \"TND\",\n  \"variants\": [\n    {\n      \"sku\": \"{{sku1}}\",\n      \"attributes\": {\n        \"size\": \"M\",\n        \"color\": \"Black\"\n      },\n      \"wholesalePrice\": 34.5,\n      \"initialStock\": 100,\n      \"lowStockThreshold\": 10\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"

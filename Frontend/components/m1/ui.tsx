@@ -1,6 +1,7 @@
 "use client";
 
-import { Loader2, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ImageOff, Loader2, X } from "lucide-react";
 import { RollLabel } from "@/components/m2/motion";
 import { useEscape } from "@/components/m2/ui";
 import {
@@ -75,6 +76,24 @@ export function StockBar({ v }: { v: Pick<Variant, "physicalStock" | "reservedSt
       </div>
     </div>
   );
+}
+
+/**
+ * Photo d'un produit. Un simple <img> (le lien vient du fournisseur, domaine inconnu : next/image exigerait de
+ * l'autoriser à l'avance). Sans lien, ou si l'image ne charge pas, une pastille neutre prend sa place.
+ */
+export function ProductImage({ url, alt = "", size = "sm" }: { url?: string | null; alt?: string; size?: "sm" | "lg" }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [url]);
+  if (!url || failed) {
+    return (
+      <span className={`m1-img is--${size} is--empty`} aria-hidden={alt === ""} role={alt ? "img" : undefined} aria-label={alt || undefined}>
+        <ImageOff className="m1-img__icon" />
+      </span>
+    );
+  }
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img className={`m1-img is--${size}`} src={url} alt={alt} loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />;
 }
 
 export function Attrs({ attributes }: { attributes: Record<string, string> | null | undefined }) {

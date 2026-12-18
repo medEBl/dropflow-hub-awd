@@ -282,6 +282,10 @@ faire, comme le fait l'API (la sécurité reste côté M1, jamais désactivée) 
 | `MERCHANT` | parcourir les produits actifs (stock disponible uniquement), réserver du stock, consulter et annuler **ses** réservations |
 | `ADMIN` | tout, sur tous les produits |
 
+Chaque produit peut porter une **image** : un lien `http(s)` facultatif (`imageUrl`, 2000 caractères au plus) que le fournisseur
+saisit à la publication ou à la modification (aperçu immédiat ; champ vidé = image retirée). M1 ne stocke aucun fichier. La
+miniature s'affiche dans le catalogue et la photo sur la fiche ; sans lien, ou si l'image ne charge pas, une pastille neutre la remplace.
+
 Les autres rôles sont renvoyés vers la page « Accès refusé » (RBAC dans `middleware.ts`). La déduction de stock
 (`/deduct`) est réservée à M3 (rôle `SERVICE`) : elle n'a volontairement pas d'écran.
 

@@ -19,7 +19,7 @@ import {
   type Variant,
 } from "@/lib/m1";
 import { AddVariantDialog, EditProductDialog, EditVariantDialog, ReserveDialog, StockDialog } from "./Dialogs";
-import { Attrs, MovementBadge, ProductStatusBadge, ReservationBadge, StockBadge, StockBar } from "./ui";
+import { Attrs, MovementBadge, ProductImage, ProductStatusBadge, ReservationBadge, StockBadge, StockBar } from "./ui";
 
 type Dialog =
   | { type: "edit" }
@@ -219,6 +219,7 @@ export default function ProductDetail({ id, roles }: { id: string; roles: string
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-[0.75em]">
             <section data-reveal className="df-card lg:col-span-5 p-[2em] flex flex-col gap-[1.5em]">
               <h2 className="df-h-s">Informations</h2>
+              {product.imageUrl && <ProductImage url={product.imageUrl} alt={product.name} size="lg" />}
               <dl className="m1-kv">
                 <dt>Description</dt>
                 <dd>{product.description || "—"}</dd>

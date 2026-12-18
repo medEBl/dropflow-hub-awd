@@ -77,6 +77,48 @@ class ProductStockApiIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("imageUrl : lien http(s) facultatif, modifiable, retiré par une chaîne vide, javascript: / espaces refusés")
+    void productImageUrlIsOptionalValidatedAndEditable() throws Exception {
+        String url = "https://cdn.example.com/montre.jpg";
+        MvcResult created = mvc.perform(post("/api/products").with(supplier("sup_1"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Montre\",\"imageUrl\":\"" + url + "\","
+                                + "\"variants\":[{\"sku\":\"IMG-1\",\"wholesalePrice\":10}]}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.imageUrl").value(url))
+                .andReturn();
+        String id = body(created).get("id").asText();
+
+        // la fiche produit expose le lien aussi à un marchand (ce n'est pas une donnée interne)
+        mvc.perform(get("/api/products/" + id).with(merchant("mrc_1")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.imageUrl").value(url));
+
+        // un produit créé sans image n'en a pas (champ absent ou null, jamais une chaîne vide)
+        String withoutImage = createProduct("sup_1", "IMG-2", 5, 1);
+        mvc.perform(get("/api/products/" + withoutImage).with(supplier("sup_1")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.imageUrl").doesNotExist());
+
+        // liens refusés : autre schéma, espace dans le lien, trop long
+        for (String bad : new String[] {"javascript:alert(1)", "ftp://x/y.jpg", "https://x/a b.jpg", "https://x/" + "a".repeat(2000)}) {
+            mvc.perform(put("/api/products/" + id).with(supplier("sup_1")).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"imageUrl\":\"" + bad + "\"}"))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+        }
+
+        // modification, puis retrait par une chaîne vide ; omettre le champ ne touche pas à l'image
+        String newUrl = "http://img.example.com/v2.png";
+        mvc.perform(put("/api/products/" + id).with(supplier("sup_1")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"imageUrl\":\"" + newUrl + "\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.imageUrl").value(newUrl));
+        mvc.perform(put("/api/products/" + id).with(supplier("sup_1")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Montre bis\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.imageUrl").value(newUrl));
+        mvc.perform(put("/api/products/" + id).with(supplier("sup_1")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"imageUrl\":\"\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.imageUrl").doesNotExist());
+    }
+
+    @Test
     void supplierCannotPublishOnBehalfOfAnotherSupplier() throws Exception {
         mvc.perform(post("/api/products").with(supplier("sup_1")).contentType(MediaType.APPLICATION_JSON)
                         .content("""
