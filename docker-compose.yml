@@ -1,5 +1,5 @@
 # DropFlow Hub — orchestration locale.
-#   docker compose --profile infra up -d     → RabbitMQ (+ bases ajoutées par chaque service)
+#   docker compose --profile infra up -d     → RabbitMQ, Keycloak (+ bases ajoutées par chaque service)
 #   docker compose --profile all up -d --build → tout, y compris les services Spring
 # Chaque microservice ajoute sa base et son service dans sa propre PR (ports : voir README).
 
@@ -32,6 +32,33 @@ services:
       timeout: 10s
       retries: 20
       start_period: 20s
+
+  # ------------------------------------------------------------------ sécurité (Keycloak)
+  keycloak:
+    # Realm "dropflow" importé au 1er démarrage depuis Backend/keycloak/dropflow-realm.json :
+    # rôles ADMIN, MERCHANT, AGENT, LOGISTICS, SUPPORT, SUPPLIER, SERVICE ; client public dropflow-swagger ;
+    # client m2-integration-service (client_credentials, rôle SERVICE) ; utilisateurs de test (mdp = login).
+    # Console : http://localhost:8180/admin (admin / admin). Pas de volume : chaque recréation repart du fichier.
+    image: quay.io/keycloak/keycloak:26.4
+    profiles: [infra, all]
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+      # Issuer toujours http://localhost:8180, même pour un jeton demandé via keycloak:8080 depuis Docker
+      KC_HOSTNAME: http://localhost:8180
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "8180:8080"
+    volumes:
+      - ./Backend/keycloak/dropflow-realm.json:/opt/keycloak/data/import/dropflow-realm.json:ro
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && echo -e 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"UP\"' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
 
   # ------------------------------------------------------------------ bases de données (1 par service)
   m2-db:
@@ -92,6 +119,7 @@ services:
       rabbitmq: { condition: service_healthy }
       config-server: { condition: service_started }
       eureka-server: { condition: service_started }
+      keycloak: { condition: service_healthy }
 
 volumes:
   rabbitmq-data:
