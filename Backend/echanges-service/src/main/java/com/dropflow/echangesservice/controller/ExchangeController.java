@@ -1,5 +1,7 @@
 package com.dropflow.echangesservice.controller;
 
+import com.dropflow.echangesservice.exception.ExchangeNotFoundException;
+import com.dropflow.echangesservice.security.CurrentUser;
 import com.dropflow.echangesservice.dto.ApproveRequest;
 import com.dropflow.echangesservice.dto.CancelRequest;
 import com.dropflow.echangesservice.dto.CreateExchangeRequest;
@@ -40,6 +42,7 @@ public class ExchangeController {
     private static final String PROBLEM_JSON = "application/problem+json";
 
     private final ExchangeService exchangeService;
+    private final CurrentUser currentUser;
 
     @Operation(summary = "Open an exchange request for a delivered order line")
     @ApiResponse(responseCode = "201", description = "Created (status PENDING_VERIFICATION)")
@@ -49,7 +52,9 @@ public class ExchangeController {
             content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     @PostMapping
     public ResponseEntity<ExchangeResponse> create(@Valid @RequestBody CreateExchangeRequest request) {
-        ExchangeResponse created = exchangeService.create(request);
+        String merchantId = currentUser.merchantScope().orElse(request.merchantId());
+        ExchangeResponse created = exchangeService.create(
+                request.withActor(currentUser.actor(request.requestedBy(), "requestedBy"), merchantId));
         return ResponseEntity.created(location(created.id())).body(created);
     }
 
@@ -62,7 +67,7 @@ public class ExchangeController {
             @Parameter(example = "PENDING_VERIFICATION") @RequestParam(required = false) ExchangeStatus status,
             @Parameter(example = "ord_10452") @RequestParam(required = false) String orderId,
             @Parameter(example = "mrc_007") @RequestParam(required = false) String merchantId) {
-        return exchangeService.findAll(status, orderId, merchantId);
+        return exchangeService.findAll(status, orderId, currentUser.merchantScope().orElse(merchantId));
     }
 
     @Operation(summary = "Get one exchange request (with its inspection, if any)")
@@ -71,7 +76,7 @@ public class ExchangeController {
             content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     @GetMapping("/{id}")
     public ExchangeResponse get(@PathVariable Long id) {
-        return exchangeService.findById(id);
+        return visible(id);
     }
 
     @Operation(summary = "Record the physical inspection of the returned item",
@@ -86,7 +91,8 @@ public class ExchangeController {
     @PostMapping("/{id}/inspect")
     public ResponseEntity<ExchangeStatusResponse> inspect(@PathVariable Long id,
                                                           @Valid @RequestBody InspectionRequest request) {
-        return ResponseEntity.created(location(id)).body(exchangeService.inspect(id, request));
+        InspectionRequest signed = request.withInspector(currentUser.actor(request.inspectorAgentId(), "inspectorAgentId"));
+        return ResponseEntity.created(location(id)).body(exchangeService.inspect(id, signed));
     }
 
     @Operation(summary = "Approve the exchange and trigger the reshipment", description = "INSPECTED -> APPROVED")
@@ -99,7 +105,7 @@ public class ExchangeController {
             content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     @PutMapping("/{id}/approve")
     public ExchangeStatusResponse approve(@PathVariable Long id, @Valid @RequestBody ApproveRequest request) {
-        return exchangeService.approve(id, request);
+        return exchangeService.approve(id, request.withDecidedBy(currentUser.actor(request.decidedBy(), "decidedBy")));
     }
 
     @Operation(summary = "Reject the exchange (e.g. item damaged by the customer)",
@@ -113,7 +119,7 @@ public class ExchangeController {
             content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     @PutMapping("/{id}/reject")
     public ExchangeStatusResponse reject(@PathVariable Long id, @Valid @RequestBody RejectRequest request) {
-        return exchangeService.reject(id, request);
+        return exchangeService.reject(id, request.withDecidedBy(currentUser.actor(request.decidedBy(), "decidedBy")));
     }
 
     @Operation(summary = "Cancel the request before inspection", description = "PENDING_VERIFICATION -> CANCELLED")
@@ -124,7 +130,19 @@ public class ExchangeController {
             content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     @PutMapping("/{id}/cancel")
     public ExchangeStatusResponse cancel(@PathVariable Long id, @Valid @RequestBody CancelRequest request) {
-        return exchangeService.cancel(id, request);
+        visible(id);
+        return exchangeService.cancel(id, request.withCancelledBy(currentUser.actor(request.cancelledBy(), "cancelledBy")));
+    }
+
+    /** A merchant only sees its own exchanges: someone else's is answered 404, as if it did not exist. */
+    private ExchangeResponse visible(Long id) {
+        ExchangeResponse exchange = exchangeService.findById(id);
+        currentUser.merchantScope()
+                .filter(own -> !own.equals(exchange.merchantId()))
+                .ifPresent(other -> {
+                    throw new ExchangeNotFoundException(id);
+                });
+        return exchange;
     }
 
     /** Location header points at the public path, valid through the gateway too. */

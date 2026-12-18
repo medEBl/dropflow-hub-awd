@@ -100,6 +100,14 @@ class MockServicesIntegrationTest {
     }
 
     @Test
+    void invalidM3IdIsNotFoundAndNotAFailure() throws Exception {
+        create("ord_badid_x", "prd_tshirt_m", "prd_tshirt_m")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.reason").value("ORDER_NOT_FOUND"));
+        assertThat(circuitBreakers.circuitBreaker(OrderVerifier.BREAKER).getMetrics().getNumberOfFailedCalls()).isZero();
+    }
+
+    @Test
     void productNotInOrderIsRefused() throws Exception {
         create("ord_1001", "prd_hat", "prd_hat")
                 .andExpect(status().isBadRequest())

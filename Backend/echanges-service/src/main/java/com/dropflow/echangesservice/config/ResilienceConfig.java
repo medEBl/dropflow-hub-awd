@@ -7,8 +7,11 @@ import org.springframework.cloud.circuitbreaker.resilience4j.Resilience4JConfigB
 import org.springframework.cloud.client.circuitbreaker.Customizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.concurrent.DelegatingSecurityContextExecutorService;
 
 import java.time.Duration;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Settings of every circuit breaker created through Spring Cloud CircuitBreaker
@@ -35,9 +38,17 @@ public class ResilienceConfig {
                 .timeoutDuration(Duration.ofSeconds(4))
                 .build();
 
-        return factory -> factory.configureDefault(id -> new Resilience4JConfigBuilder(id)
-                .circuitBreakerConfig(circuitBreaker)
-                .timeLimiterConfig(timeLimiter)
-                .build());
+        // Calls run on these threads (for the time limiter). The wrapper copies the caller's security context,
+        // so the Feign token relay (client.TokenRelayConfig) still finds the Keycloak token there.
+        ExecutorService calls = new DelegatingSecurityContextExecutorService(Executors.newCachedThreadPool());
+
+        return factory -> {
+            factory.configureExecutorService(calls);
+            factory.configureGroupExecutorService(group -> calls);
+            factory.configureDefault(id -> new Resilience4JConfigBuilder(id)
+                    .circuitBreakerConfig(circuitBreaker)
+                    .timeLimiterConfig(timeLimiter)
+                    .build());
+        };
     }
 }
