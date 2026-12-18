@@ -1,0 +1,17 @@
+# Configuration commune lue par M1 hors Config Server (copie réduite de config/application.yml du Config Server).
+# Dès que le Config Server de l'équipe existe, ces deux fichiers y sont déposés tels quels (voir ../README.md).
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+  instance:
+    prefer-ip-address: true
+
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Le realm doit être celui du Keycloak de l'équipe : l'émetteur (iss) des jetons est vérifié par M1.
+          issuer-uri: ${KEYCLOAK_ISSUER:http://localhost:8180/realms/dropwear}
+          jwk-set-uri: ${KEYCLOAK_JWKS:http://localhost:8180/realms/dropwear/protocol/openid-connect/certs}

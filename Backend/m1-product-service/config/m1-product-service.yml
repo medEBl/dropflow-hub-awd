@@ -1,0 +1,54 @@
+# M1 — Product & Stock Service (DropFlow Hub). Remplace catalog-service + inventory-service (archivés dans Backend/_legacy).
+# Les valeurs ${VAR:défaut} : défauts de DÉVELOPPEMENT local uniquement ; en conteneur / production, tout vient de l'environnement.
+server:
+  port: ${SERVER_PORT:8081}     # port du README ; surcharger avec SERVER_PORT si user-service (8081) tourne en local
+spring:
+  data:
+    mongodb:
+      uri: ${M1_MONGO_URI:mongodb://m1:m1dev@localhost:27017/m1_product_db?authSource=admin}
+      auto-index-creation: true
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:dropflow}
+    password: ${RABBITMQ_PASSWORD:dropflow}
+    virtual-host: ${RABBITMQ_VHOST:/}
+    publisher-confirm-type: correlated
+    publisher-returns: true
+
+dropflow:
+  messaging:
+    exchange: dropflow.events.topic
+    dead-letter-exchange: dropflow.events.dlx
+    routing-keys:
+      stock-low-alert: stock.low            # M1 -> M7
+      order-cancelled: orders.cancelled     # M3 -> M1
+    queues:
+      order-cancelled: m1.orders.cancelled
+      m7-stock-low-alert: m7.stock.low
+    retry:
+      max-attempts: 4
+      initial-interval: PT0.5S
+      multiplier: 2.0
+      max-interval: PT10S
+  m1:
+    default-currency: TND
+    reservation:
+      default-duration-hours: 48
+      expiry-enabled: true
+      expiry-scan-interval: PT30S
+    stock:
+      default-low-stock-threshold: 10
+    security:
+      # claims JWT d'identité métier ; à défaut c'est le « sub » du jeton Keycloak qui sert d'identifiant
+      supplier-id-claim: supplier_id
+      merchant-id-claim: merchant_id
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: when-authorized
