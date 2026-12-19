@@ -1,0 +1,30 @@
+# M6 — echanges-service (DropFlow Hub): exchange requests and return inspections. Contract: Documentation/contracts/m6.md
+# ${VAR:default}: defaults are for a local run (XAMPP MySQL on 3306); in a container everything comes from the environment.
+# The service's own application.properties holds the same defaults, so M6 still starts when this server is down.
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/dropflow_echanges?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC}
+    username: ${DB_USER:root}
+    password: ${DB_PASSWORD:}
+  rabbitmq:   # events on the exchange dropflow.exchanges (README: 5672 / console 15672)
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:dropflow}
+    password: ${RABBITMQ_PASSWORD:dropflow}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # issuer = URL seen by the browser; jwk-set-uri = Docker-internal URL (avoids "issuer mismatch")
+          issuer-uri: ${KEYCLOAK_ISSUER:http://localhost:8180/realms/dropflow}
+          jwk-set-uri: ${KEYCLOAK_JWKS:http://localhost:8180/realms/dropflow/protocol/openid-connect/certs}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+
+dropflow:
+  exchanges:
+    # M3 order statuses meaning "delivered": M3 sets CLOSED with PUT /api/orders/{id}/close
+    eligible-order-statuses: CLOSED,DELIVERED

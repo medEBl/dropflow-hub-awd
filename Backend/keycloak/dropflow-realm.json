@@ -67,6 +67,19 @@
             "id.token.claim": "true",
             "userinfo.token.claim": "true"
           }
+        },
+        {
+          "name": "supplier_id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "config": {
+            "user.attribute": "supplier_id",
+            "claim.name": "supplier_id",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
         }
       ]
     },
@@ -99,6 +112,19 @@
           "config": {
             "user.attribute": "merchant_id",
             "claim.name": "merchant_id",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "name": "supplier_id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "config": {
+            "user.attribute": "supplier_id",
+            "claim.name": "supplier_id",
             "jsonType.label": "String",
             "access.token.claim": "true",
             "id.token.claim": "true",
@@ -216,6 +242,30 @@
       "attributes": {
         "merchant_id": [
           "mrc_007"
+        ]
+      }
+    },
+    {
+      "username": "supplier1",
+      "enabled": true,
+      "email": "supplier1@dropflow.local",
+      "emailVerified": true,
+      "firstName": "Sami",
+      "lastName": "Supplier",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "supplier1",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "SUPPLIER",
+        "default-roles-dropflow"
+      ],
+      "attributes": {
+        "supplier_id": [
+          "sup_001"
         ]
       }
     },
