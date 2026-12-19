@@ -190,10 +190,14 @@ services:
       MYSQL_USER: root
       MYSQL_PASSWORD: ${M3_DB_PASSWORD:-root}
       M1_URL: ""                           # vide = M1 trouve par Eureka (produits-service)
+      # Jeton SERVICE de M3 pour appeler M1 (client Keycloak m3-order-service, client_credentials)
+      CLIENT_SECRET: ${M3_SERVICE_SECRET:-m3-order-service-secret}
+      KEYCLOAK_TOKEN_URI: http://keycloak:8080/realms/dropflow/protocol/openid-connect/token
     depends_on:
       m3-db: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
       eureka-server: { condition: service_started }
+      keycloak: { condition: service_healthy }
 
   echanges-service:
     # M6 : demandes d'échange et inspections des retours (contrat : Documentation/contracts/m6.md).

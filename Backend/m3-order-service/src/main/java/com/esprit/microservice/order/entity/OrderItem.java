@@ -22,6 +22,9 @@ public class OrderItem {
 
     // productId appartient a M1 (autre base) : simple identifiant, pas de @ManyToOne
     private String productId;
+
+    // Variante exacte chez M1 (taille, couleur...) : M1 deduit le stock par SKU
+    private String variantSku;
     private int quantity;
 
     @Column(precision = 12, scale = 2)
@@ -37,8 +40,9 @@ public class OrderItem {
     public OrderItem() {
     }
 
-    public OrderItem(String productId, int quantity, BigDecimal supplierPrice, BigDecimal sellingPrice) {
+    public OrderItem(String productId, String variantSku, int quantity, BigDecimal supplierPrice, BigDecimal sellingPrice) {
         this.productId = productId;
+        this.variantSku = variantSku;
         this.quantity = quantity;
         this.supplierPrice = supplierPrice;
         this.sellingPrice = sellingPrice;
@@ -48,6 +52,8 @@ public class OrderItem {
     public void setId(Long id) { this.id = id; }
     public String getProductId() { return productId; }
     public void setProductId(String productId) { this.productId = productId; }
+    public String getVariantSku() { return variantSku; }
+    public void setVariantSku(String variantSku) { this.variantSku = variantSku; }
     public int getQuantity() { return quantity; }
     public void setQuantity(int quantity) { this.quantity = quantity; }
     public BigDecimal getSupplierPrice() { return supplierPrice; }

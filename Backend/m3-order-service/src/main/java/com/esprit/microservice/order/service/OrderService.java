@@ -1,6 +1,14 @@
 package com.esprit.microservice.order.service;
 
 import com.esprit.microservice.order.client.DeductRequest;
+import com.esprit.microservice.order.client.DeductResponse;
+import com.esprit.microservice.order.entity.OrderItem;
+import com.esprit.microservice.order.exception.BadRequestException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.security.oauth2.core.OAuth2AuthorizationException;
 import com.esprit.microservice.order.client.ProductClient;
 import com.esprit.microservice.order.dto.CallRequest;
 import com.esprit.microservice.order.dto.CancelRequest;
@@ -39,6 +47,9 @@ import java.util.UUID;
 
 @Service
 public class OrderService {
+
+    private static final Logger log = LoggerFactory.getLogger(OrderService.class);
+    private static final ObjectMapper JSON = new ObjectMapper();   // lit le code d'erreur renvoye par M1
 
     // Nombre d'appels sans reponse avant de pouvoir annuler (regle de la spec)
     public static final int MAX_NO_ANSWER_ATTEMPTS = 3;
@@ -101,7 +112,7 @@ public class OrderService {
                 event.source() == null || event.source().isBlank() ? "EXTERNAL" : event.source(),
                 event.merchantId(),
                 new CustomerRequest(event.clientName(), event.clientPhone(), event.clientAddress(), event.clientCity()),
-                List.of(new OrderItemRequest(event.productId(), quantity, null, unitPrice)),
+                List.of(new OrderItemRequest(event.productId(), event.variantSku(), quantity, null, unitPrice)),
                 event.codAmount());
         return create(request);
     }
@@ -143,7 +154,7 @@ public class OrderService {
     // POST /api/orders/{id}/calls : tracer une tentative d'appel
     @Transactional
     public OrderResponse registerCall(Long id, CallRequest request) {
-        Order order = findOrder(id);
+        Order order = findOrderForUpdate(id);
         requireCallable(order);
 
         order.addAttempt(new ConfirmationAttempt(request.agentId(), request.outcome()));
@@ -161,10 +172,10 @@ public class OrderService {
     // Etape 2 : seulement si M1 a accepte, on passe la commande a CONFIRMED.
     @Transactional
     public OrderResponse confirm(Long id, ConfirmRequest request) {
-        Order order = findOrder(id);
+        Order order = findOrderForUpdate(id);
         requireCallable(order);
 
-        order.getItems().forEach(item -> deductStock(item.getProductId(), item.getQuantity()));
+        order.getItems().forEach(item -> deductStock(order, item));
 
         order.getCustomer().setAddress(request.verifiedAddress());   // adresse verifiee pendant l'appel
         order.setNotes(request.notes());
@@ -175,24 +186,55 @@ public class OrderService {
         return OrderMapper.toResponse(saved);
     }
 
-    // Appelle M1 et traduit ses erreurs en exceptions metier de M3
-    private void deductStock(String productId, int quantity) {
+    // Appelle M1 (avec le jeton SERVICE de M3, voir M1ClientConfig) et traduit ses erreurs en exceptions metier de M3
+    private void deductStock(Order order, OrderItem item) {
+        String productId = item.getProductId();
+        String sku = item.getVariantSku();
+        if (sku == null || sku.isBlank()) {
+            throw new BadRequestException("L'article " + productId + " n'a pas de variantSku : M1 ne peut pas deduire le stock");
+        }
         try {
-            productClient.deduct(productId, new DeductRequest(quantity));
-        } catch (FeignException.Conflict e) {                 // 409 de M1
-            throw new ConflictException("Stock insuffisant pour le produit " + productId);
-        } catch (FeignException.NotFound e) {                 // 404 de M1
-            throw new ResourceNotFoundException("Produit introuvable chez M1 : " + productId);
+            DeductResponse response = productClient.deduct(productId,
+                    new DeductRequest(String.valueOf(order.getId()), sku, item.getQuantity(), order.getMerchantId()));
+            log.info("M1 : stock deduit pour la commande {} ({} / {} x{}, source {}, deja deduit = {})",
+                    order.getId(), productId, sku, item.getQuantity(), response.source(), response.duplicate());
+        } catch (FeignException.Conflict e) {                 // 409 de M1 (INSUFFICIENT_STOCK...)
+            String code = m1Code(e);
+            throw new ConflictException("INSUFFICIENT_STOCK".equals(code)
+                    ? "Stock insuffisant chez M1 pour " + productId + " / " + sku
+                    : "M1 refuse la deduction pour " + productId + " / " + sku + " (" + code + ")");
+        } catch (FeignException.NotFound e) {                 // 404 de M1 : produit ou SKU inconnu
+            throw new ResourceNotFoundException("Produit ou SKU introuvable chez M1 : " + productId + " / " + sku);
+        } catch (FeignException.BadRequest e) {               // 400 de M1 : demande refusee
+            throw new BadRequestException("M1 refuse la demande de deduction pour " + productId + " / " + sku
+                    + " (" + m1Code(e) + ")");
+        } catch (FeignException.Unauthorized | FeignException.Forbidden e) {   // 401 / 403 : probleme de configuration
+            log.error("M1 refuse le jeton de M3 ({}) : verifier le client Keycloak m3-order-service (role SERVICE)", e.status());
+            throw new ServiceUnavailableException("M3 n'est pas autorise a deduire le stock chez M1 : la commande n'est pas confirmee");
         } catch (FeignException e) {                          // M1 arrete, timeout, erreur 5xx...
             throw new ServiceUnavailableException(
                     "M1 (Produits & Stock) est indisponible : la commande n'est pas confirmee");
+        } catch (OAuth2AuthorizationException | IllegalStateException e) {   // Keycloak n'a pas donne de jeton SERVICE
+            log.error("Jeton SERVICE indisponible pour appeler M1 : {}", e.getMessage());
+            throw new ServiceUnavailableException(
+                    "Keycloak est indisponible (jeton SERVICE de M3) : la commande n'est pas confirmee");
+        }
+    }
+
+    // Les erreurs de M1 sont au format RFC 7807 avec un champ "code" (ex : INSUFFICIENT_STOCK)
+    private static String m1Code(FeignException e) {
+        try {
+            JsonNode body = JSON.readTree(e.contentUTF8());
+            return body.path("code").asText("HTTP_" + e.status());
+        } catch (Exception parseError) {
+            return "HTTP_" + e.status();
         }
     }
 
     // PUT /api/orders/{id}/cancel
     @Transactional
     public OrderResponse cancel(Long id, CancelRequest request) {
-        Order order = findOrder(id);
+        Order order = findOrderForUpdate(id);
         requireCallable(order);
 
         long noAnswer = attemptRepository.countByOrderIdAndOutcome(id, CallOutcome.NO_ANSWER);
@@ -214,7 +256,7 @@ public class OrderService {
     // PUT /api/orders/{id}/close : commande livree -> CLOSED (lue par M6 avant un echange)
     @Transactional
     public OrderResponse close(Long id, CloseRequest request) {
-        Order order = findOrder(id);
+        Order order = findOrderForUpdate(id);
         if (order.getStatus() != OrderStatus.CONFIRMED) {   // on ne cloture qu'une commande confirmee
             throw new ConflictException("Cloture impossible : la commande " + id
                     + " est au statut " + order.getStatus());
@@ -227,6 +269,12 @@ public class OrderService {
 
     private Order findOrder(Long id) {
         return orderRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Commande introuvable : " + id));
+    }
+
+    // Meme recherche, mais la ligne est verrouillee jusqu'au commit (voir OrderRepository.findByIdForUpdate)
+    private Order findOrderForUpdate(Long id) {
+        return orderRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Commande introuvable : " + id));
     }
 

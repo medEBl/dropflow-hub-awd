@@ -78,7 +78,7 @@
         "method": "POST",
         "header": [{ "key": "Content-Type", "value": "application/json" }],
         "url": "{{baseUrl}}/api/orders",
-        "body": { "mode": "raw", "raw": "{\n  \"merchantId\": \"merch_42\",\n  \"customer\": {\n    \"fullName\": \"Sami B.\",\n    \"phone\": \"+21655112233\",\n    \"address\": \"14 Av. Habib Bourguiba\",\n    \"city\": \"Tunis\"\n  },\n  \"items\": [\n    { \"productId\": \"prd_901\", \"quantity\": 2, \"supplierPrice\": 65.00, \"sellingPrice\": 64.50 }\n  ]\n}" }
+        "body": { "mode": "raw", "raw": "{\n  \"merchantId\": \"merch_42\",\n  \"customer\": {\n    \"fullName\": \"Sami B.\",\n    \"phone\": \"+21655112233\",\n    \"address\": \"14 Av. Habib Bourguiba\",\n    \"city\": \"Tunis\"\n  },\n  \"items\": [\n    { \"productId\": \"prd_901\", \"variantSku\": \"DW-TSHIRT-NOIR-M\", \"quantity\": 2, \"supplierPrice\": 65.00, \"sellingPrice\": 64.50 }\n  ]\n}" }
       }
     },
     {
@@ -159,7 +159,7 @@
         "method": "POST",
         "header": [{ "key": "Content-Type", "value": "application/json" }],
         "url": "{{baseUrl}}/api/orders",
-        "body": { "mode": "raw", "raw": "{\n  \"merchantId\": \"merch_77\",\n  \"customer\": { \"fullName\": \"Amira Trabelsi\", \"phone\": \"+21698456123\", \"address\": \"Rue de Marseille, Sfax\", \"city\": \"Sfax\" },\n  \"items\": [ { \"productId\": \"prd_305\", \"quantity\": 3, \"supplierPrice\": 40.00, \"sellingPrice\": 55.00 } ]\n}" }
+        "body": { "mode": "raw", "raw": "{\n  \"merchantId\": \"merch_77\",\n  \"customer\": { \"fullName\": \"Amira Trabelsi\", \"phone\": \"+21698456123\", \"address\": \"Rue de Marseille, Sfax\", \"city\": \"Sfax\" },\n  \"items\": [ { \"productId\": \"prd_305\", \"variantSku\": \"DW-HOODIE-GRIS-L\", \"quantity\": 3, \"supplierPrice\": 40.00, \"sellingPrice\": 55.00 } ]\n}" }
       }
     },
     {
@@ -185,7 +185,7 @@
         "method": "POST",
         "header": [{ "key": "Content-Type", "value": "application/json" }],
         "url": "{{baseUrl}}/api/orders",
-        "body": { "mode": "raw", "raw": "{\n  \"merchantId\": \"merch_77\",\n  \"customer\": { \"fullName\": \"Karim Ben Salah\", \"phone\": \"+21622334455\", \"address\": \"Avenue de la Liberte, Sousse\", \"city\": \"Sousse\" },\n  \"items\": [ { \"productId\": \"prd_out\", \"quantity\": 1, \"supplierPrice\": 40.00, \"sellingPrice\": 55.00 } ]\n}" }
+        "body": { "mode": "raw", "raw": "{\n  \"merchantId\": \"merch_77\",\n  \"customer\": { \"fullName\": \"Karim Ben Salah\", \"phone\": \"+21622334455\", \"address\": \"Avenue de la Liberte, Sousse\", \"city\": \"Sousse\" },\n  \"items\": [ { \"productId\": \"prd_out\", \"variantSku\": \"DW-OUT-M\", \"quantity\": 1, \"supplierPrice\": 40.00, \"sellingPrice\": 55.00 } ]\n}" }
       }
     },
     {

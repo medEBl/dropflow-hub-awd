@@ -142,6 +142,16 @@
       "serviceAccountsEnabled": true,
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": false
+    },
+    {
+      "clientId": "m3-order-service",
+      "name": "M3 commandes-service (service-to-service calls to M1: stock deduction)",
+      "publicClient": false,
+      "secret": "m3-order-service-secret",
+      "clientAuthenticatorType": "client-secret",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false
     }
   ],
   "users": [
@@ -297,6 +307,15 @@
       "username": "service-account-m2-integration-service",
       "enabled": true,
       "serviceAccountClientId": "m2-integration-service",
+      "realmRoles": [
+        "SERVICE",
+        "default-roles-dropflow"
+      ]
+    },
+    {
+      "username": "service-account-m3-order-service",
+      "enabled": true,
+      "serviceAccountClientId": "m3-order-service",
       "realmRoles": [
         "SERVICE",
         "default-roles-dropflow"
