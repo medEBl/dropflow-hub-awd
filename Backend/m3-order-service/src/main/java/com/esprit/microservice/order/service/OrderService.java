@@ -143,7 +143,7 @@ public class OrderService {
     // POST /api/orders/{id}/calls : tracer une tentative d'appel
     @Transactional
     public OrderResponse registerCall(Long id, CallRequest request) {
-        Order order = findOrder(id);
+        Order order = findOrderForUpdate(id);
         requireCallable(order);
 
         order.addAttempt(new ConfirmationAttempt(request.agentId(), request.outcome()));
@@ -161,7 +161,7 @@ public class OrderService {
     // Etape 2 : seulement si M1 a accepte, on passe la commande a CONFIRMED.
     @Transactional
     public OrderResponse confirm(Long id, ConfirmRequest request) {
-        Order order = findOrder(id);
+        Order order = findOrderForUpdate(id);
         requireCallable(order);
 
         order.getItems().forEach(item -> deductStock(item.getProductId(), item.getQuantity()));
@@ -192,7 +192,7 @@ public class OrderService {
     // PUT /api/orders/{id}/cancel
     @Transactional
     public OrderResponse cancel(Long id, CancelRequest request) {
-        Order order = findOrder(id);
+        Order order = findOrderForUpdate(id);
         requireCallable(order);
 
         long noAnswer = attemptRepository.countByOrderIdAndOutcome(id, CallOutcome.NO_ANSWER);
@@ -214,7 +214,7 @@ public class OrderService {
     // PUT /api/orders/{id}/close : commande livree -> CLOSED (lue par M6 avant un echange)
     @Transactional
     public OrderResponse close(Long id, CloseRequest request) {
-        Order order = findOrder(id);
+        Order order = findOrderForUpdate(id);
         if (order.getStatus() != OrderStatus.CONFIRMED) {   // on ne cloture qu'une commande confirmee
             throw new ConflictException("Cloture impossible : la commande " + id
                     + " est au statut " + order.getStatus());
@@ -227,6 +227,12 @@ public class OrderService {
 
     private Order findOrder(Long id) {
         return orderRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Commande introuvable : " + id));
+    }
+
+    // Meme recherche, mais la ligne est verrouillee jusqu'au commit (voir OrderRepository.findByIdForUpdate)
+    private Order findOrderForUpdate(Long id) {
+        return orderRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Commande introuvable : " + id));
     }
 

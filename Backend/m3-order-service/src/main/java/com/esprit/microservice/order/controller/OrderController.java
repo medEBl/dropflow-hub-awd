@@ -8,6 +8,7 @@ import com.esprit.microservice.order.dto.HistoryResponse;
 import com.esprit.microservice.order.dto.OrderRequest;
 import com.esprit.microservice.order.dto.OrderResponse;
 import com.esprit.microservice.order.enums.OrderStatus;
+import com.esprit.microservice.order.security.CurrentUser;
 import com.esprit.microservice.order.service.OrderService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -31,9 +32,11 @@ import java.util.List;
 public class OrderController {
 
     private final OrderService orderService;
+    private final CurrentUser currentUser;   // l'agent qui agit = l'utilisateur du token Keycloak
 
-    public OrderController(OrderService orderService) {
+    public OrderController(OrderService orderService, CurrentUser currentUser) {
         this.orderService = orderService;
+        this.currentUser = currentUser;
     }
 
     @Operation(summary = "Saisir une commande manuelle")
@@ -45,8 +48,8 @@ public class OrderController {
     // Declare AVANT /{id} par lisibilite ; Spring prefere de toute facon le chemin litteral "/queue"
     @Operation(summary = "Prendre la prochaine commande a appeler (204 si la file est vide)")
     @GetMapping("/queue")
-    public ResponseEntity<OrderResponse> nextInQueue(@RequestParam String agentId) {
-        return orderService.takeNextFromQueue(agentId)
+    public ResponseEntity<OrderResponse> nextInQueue(@RequestParam(required = false) String agentId) {
+        return orderService.takeNextFromQueue(currentUser.actor(agentId))
                 .map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.noContent().build());
     }
@@ -74,24 +77,26 @@ public class OrderController {
     @PostMapping("/{id}/calls")
     public ResponseEntity<OrderResponse> registerCall(@PathVariable Long id,
                                                       @Valid @RequestBody CallRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(orderService.registerCall(id, request));
+        CallRequest call = new CallRequest(currentUser.actor(request.agentId()), request.outcome());
+        return ResponseEntity.status(HttpStatus.CREATED).body(orderService.registerCall(id, call));
     }
 
     @Operation(summary = "Confirmer une commande et deduire le stock chez M1 (409 stock insuffisant, 503 M1 indisponible)")
     @PutMapping("/{id}/confirm")
     public OrderResponse confirm(@PathVariable Long id, @Valid @RequestBody ConfirmRequest request) {
-        return orderService.confirm(id, request);
+        return orderService.confirm(id, new ConfirmRequest(
+                currentUser.actor(request.agentId()), request.verifiedAddress(), request.notes()));
     }
 
     @Operation(summary = "Annuler une commande (apres 3 appels sans reponse ou refus du client)")
     @PutMapping("/{id}/cancel")
     public OrderResponse cancel(@PathVariable Long id, @Valid @RequestBody CancelRequest request) {
-        return orderService.cancel(id, request);
+        return orderService.cancel(id, new CancelRequest(currentUser.actor(request.agentId()), request.reason()));
     }
 
     @Operation(summary = "Cloturer une commande livree (CONFIRMED -> CLOSED)")
     @PutMapping("/{id}/close")
     public OrderResponse close(@PathVariable Long id, @Valid @RequestBody CloseRequest request) {
-        return orderService.close(id, request);
+        return orderService.close(id, new CloseRequest(currentUser.actor(request.agentId())));
     }
 }

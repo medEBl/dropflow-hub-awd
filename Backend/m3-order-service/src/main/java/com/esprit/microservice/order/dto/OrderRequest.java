@@ -1,6 +1,7 @@
 package com.esprit.microservice.order.dto;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -15,5 +16,5 @@ public record OrderRequest(
         @NotBlank String merchantId,
         @NotNull @Valid CustomerRequest customer,
         @NotEmpty @Valid List<OrderItemRequest> items,
-        BigDecimal totalAmount) {   // facultatif : somme des items si absent
+        @DecimalMin("0.0") BigDecimal totalAmount) {   // facultatif : somme des items si absent
 }
