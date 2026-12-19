@@ -9,6 +9,7 @@ import java.math.BigDecimal;
 
 public record OrderItemRequest(
         @NotBlank String productId,
+        @NotBlank String variantSku,   // SKU de la variante chez M1, obligatoire pour deduire le stock
         @Min(1) int quantity,
         @NotNull @DecimalMin("0.0") BigDecimal supplierPrice,
         @NotNull @DecimalMin("0.0") BigDecimal sellingPrice) {

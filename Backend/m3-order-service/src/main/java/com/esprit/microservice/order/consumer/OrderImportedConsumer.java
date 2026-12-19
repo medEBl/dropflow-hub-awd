@@ -27,7 +27,7 @@ public class OrderImportedConsumer {
     public void onOrderImported(ExternalOrderImportedEvent event) {
         if (isInvalid(event)) {
             // Message inexploitable : on l'ecarte (le relire donnerait toujours la meme erreur)
-            log.warn("Import ignore, message invalide (merchantId, productId, clientName, clientPhone, codAmount >= 0 requis) : {}", event);
+            log.warn("Import ignore, message invalide (merchantId, productId, variantSku, clientName, clientPhone, codAmount >= 0 requis) : {}", event);
             return;
         }
         try {
@@ -43,7 +43,7 @@ public class OrderImportedConsumer {
 
     private boolean isInvalid(ExternalOrderImportedEvent e) {
         return e == null
-                || isBlank(e.merchantId()) || isBlank(e.productId())
+                || isBlank(e.merchantId()) || isBlank(e.productId()) || isBlank(e.variantSku())
                 || isBlank(e.clientName()) || isBlank(e.clientPhone())
                 // codAmount (montant a encaisser) donne le prix : sans lui, la commande ne peut pas etre calculee
                 || e.codAmount() == null || e.codAmount().signum() < 0;
