@@ -278,6 +278,29 @@ export default async function DashboardPage() {
                 </Link>
               </div>
             </div>
+            {/* Carte Commandes : M3 — Commandes & Call center */}
+            <div className="p-5 rounded-2xl bg-slate-800/80 border border-slate-700/70 hover:border-brand-500/50 transition flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between mb-3">
+                  <span className="px-2 py-0.5 text-[11px] font-semibold rounded bg-sky-500/20 text-sky-300 border border-sky-500/30">
+                    AGENT / LOGISTICS / MERCHANT / ADMIN
+                  </span>
+                </div>
+                <h3 className="text-base font-bold text-white">Commandes & Call center</h3>
+                <p className="text-xs text-slate-400 mt-1">
+                  Commandes importées ou saisies, appel du client pour confirmer, déduction du stock chez M1, clôture après livraison.
+                </p>
+              </div>
+              <div className="mt-4 pt-4 border-t border-slate-700/50">
+                <Link
+                  href="/orders"
+                  className="inline-flex items-center justify-between w-full px-3 py-2 rounded-xl text-xs font-medium bg-brand-600 hover:bg-brand-500 text-white shadow-md shadow-brand-600/20 transition"
+                >
+                  <span>Ouvrir les commandes (M3)</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+              </div>
+            </div>
           </div>
         </section>
 
