@@ -38,3 +38,17 @@
 .m3-select { appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--df-muted) 50%), linear-gradient(135deg, var(--df-muted) 50%, transparent 50%); background-position: calc(100% - 1.25em) 50%, calc(100% - 0.9em) 50%; background-size: 0.35em 0.35em; background-repeat: no-repeat; padding-right: 2.5em; }
 .m3-itemrow { display: grid; grid-template-columns: 1.3fr 1.5fr 0.6fr 0.8fr 0.8fr auto; gap: 0.5em; align-items: end; }
 @media (max-width: 767px) { .m3-itemrow { grid-template-columns: 1fr 1fr; } }
+
+/* Call center : numéro à appeler, file d'attente (lignes de type « inbox », pas un tableau) */
+.m3-phone { display: inline-flex; align-items: center; gap: 0.625em; width: fit-content; padding: 0.5em 0.875em; border-radius: 0.75em; background: var(--df-n200); color: var(--df-text); text-decoration: none; font-family: var(--font-df-mono), monospace; font-size: 1.5em; font-weight: 500; transition: background-color 0.3s var(--df-ease), color 0.3s var(--df-ease); }
+.m3-phone:hover { background: var(--df-accent-soft); color: var(--df-accent); }
+.m3-phone:focus-visible { outline: 2px solid var(--df-accent); outline-offset: 3px; }
+.m3-inbox { list-style: none; margin: 0; padding: 0; }
+.m3-inbox li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 1.25em; padding: 1em 1.5em; border-bottom: 1px solid var(--df-line); }
+.m3-inbox li:last-child { border-bottom: 0; }
+.m3-inbox li.is--current { background: var(--df-accent-soft); box-shadow: inset 3px 0 0 var(--df-accent); }
+.m3-inbox__title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 767px) {
+  .m3-inbox li { grid-template-columns: minmax(0, 1fr) auto; }
+  .m3-inbox li > .m3-inbox__meta { display: none; }
+}
