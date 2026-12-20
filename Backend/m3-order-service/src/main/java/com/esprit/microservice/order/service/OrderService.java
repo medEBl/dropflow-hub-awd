@@ -38,8 +38,6 @@ import feign.FeignException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -99,21 +97,22 @@ public class OrderService {
         return OrderMapper.toResponse(orderRepository.save(order));
     }
 
-    // Appele par le consommateur RabbitMQ : cree la commande a partir d'un import de M2.
-    // Les donnees manquantes (adresse...) seront completees par l'agent pendant l'appel.
+    // Appele par le consommateur RabbitMQ : cree la commande a partir d'un import de M2 (deja valide).
+    // Une ligne de M2 = un article de M3, avec son SKU (necessaire pour deduire le stock chez M1).
+    // L'adresse peut manquer : l'agent la verifie pendant l'appel.
     @Transactional
     public OrderResponse createFromImport(ExternalOrderImportedEvent event) {
-        int quantity = event.quantity() == null || event.quantity() < 1 ? 1 : event.quantity();
-        BigDecimal unitPrice = event.codAmount() == null ? null
-                : event.codAmount().divide(BigDecimal.valueOf(quantity), 2, RoundingMode.HALF_UP);
-
+        List<OrderItemRequest> items = event.lines().stream()
+                .map(line -> new OrderItemRequest(line.productId(), line.sku(), line.quantity(), null, line.unitPrice()))
+                .toList();
         OrderRequest request = new OrderRequest(
-                event.externalId(),                      // genere par create() si absent
-                event.source() == null || event.source().isBlank() ? "EXTERNAL" : event.source(),
-                event.merchantId(),
-                new CustomerRequest(event.clientName(), event.clientPhone(), event.clientAddress(), event.clientCity()),
-                List.of(new OrderItemRequest(event.productId(), event.variantSku(), quantity, null, unitPrice)),
-                event.codAmount());
+                event.externalOrderId(),
+                event.platform(),                        // source = plateforme (SHOPIFY...)
+                event.merchant(),                        // merchantId, sinon shopId
+                new CustomerRequest(event.customerName(), event.customerPhone(),
+                        event.shippingAddress(), event.shippingCity()),
+                items,
+                event.totalAmount());                    // null = somme des lignes
         return create(request);
     }
 
