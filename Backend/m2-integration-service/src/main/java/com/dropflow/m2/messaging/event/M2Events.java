@@ -46,9 +46,12 @@ public final class M2Events {
     /**
      * Commande de boutique normalisée et vérifiée auprès de M1 ; consommée par M3 (création de la commande, appel
      * de confirmation). Chaque ligne porte le productId de M1, nécessaire à M3 pour PUT /api/products/{id}/deduct.
+     * merchantId : marchand propriétaire de la boutique (claim merchant_id, sinon sub, comme M1) ; null si elle a été connectée sans
+     * authentification (profil local), M3 se rabat alors sur shopId.
      */
     public record ExternalOrderImported(String eventId, String event, String source, String importedOrderId,
-                                        String shopId, String platform, String externalOrderId, String customerName,
+                                        String shopId, String merchantId, String platform,
+                                        String externalOrderId, String customerName,
                                         String customerPhone, String customerEmail, String shippingAddress,
                                         String shippingCity, String currency, BigDecimal totalAmount,
                                         boolean cashOnDelivery, List<Line> lines, Instant timestamp, String correlationId) {

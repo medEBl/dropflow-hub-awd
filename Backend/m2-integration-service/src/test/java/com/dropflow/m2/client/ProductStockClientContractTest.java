@@ -44,7 +44,7 @@ class ProductStockClientContractTest {
 
     @DynamicPropertySource
     static void m1Instance(DynamicPropertyRegistry registry) {
-        registry.add("spring.cloud.discovery.client.simple.instances.m1-product-service[0].uri",
+        registry.add("spring.cloud.discovery.client.simple.instances.produits-service[0].uri",
                 () -> "http://localhost:" + fakeM1.getAddress().getPort());
     }
 

@@ -114,8 +114,13 @@ public class ShopController {
                 adapters.forPlatform(shop.getPlatform()).signatureHeader());
     }
 
-    private static String merchantId(Authentication authentication) {
-        return authentication instanceof JwtAuthenticationToken jwt ? jwt.getToken().getSubject() : null;
+    /** Même règle que M1 (Actor) : claim merchant_id, sinon sub. C'est l'identifiant transmis à M3 dans l'événement. */
+    static String merchantId(Authentication authentication) {
+        if (!(authentication instanceof JwtAuthenticationToken jwt)) {
+            return null;
+        }
+        String claim = jwt.getToken().getClaimAsString("merchant_id");
+        return claim != null && !claim.isBlank() ? claim : jwt.getToken().getSubject();
     }
 
     private static boolean isAdminOrAnonymous(Authentication authentication) {

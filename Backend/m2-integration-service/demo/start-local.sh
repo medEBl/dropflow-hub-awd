@@ -2,7 +2,7 @@
 # Démarre la chaîne nécessaire à la démonstration de M2 :
 #   RabbitMQ (Docker) → config-server → eureka-server → simulateur du contrat M1 → m2-integration-service (profil local)
 #   → api-gateway (profil local)
-# M2 appelle « m1-product-service » par son nom Eureka ; tout passe par la Gateway.
+# M2 appelle « produits-service » (M1) par son nom Eureka ; tout passe par la Gateway.
 # Prérequis : jars construits (voir README de M2). Arrêt : ./stop-local.sh
 set -euo pipefail
 
