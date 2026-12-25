@@ -213,10 +213,6 @@ services:
       DB_PRODUCT: MySQL
       DB_MAJOR: "8"
       DB_MINOR: "0"
-      # M1 n'existe pas encore : le profil mock fait servir son stub par M6 lui-même ;
-      # M3 reste le vrai (URL vide = commandes-service trouvé par Eureka). Retirer les 2 lignes quand M1 arrive.
-      SPRING_PROFILES_ACTIVE: mock
-      DROPFLOW_CLIENTS_COMMANDES_SERVICE_URL: ""
     depends_on:
       m6-db: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }

@@ -8,7 +8,7 @@ public class ReplacementUnavailableException extends RuntimeException {
     private final int stock;
 
     public ReplacementUnavailableException(String productId, int requested, int stock) {
-        super("Replacement product " + productId + " is out of stock (requested " + requested + ", in stock " + stock + ")");
+        super("Replacement product " + productId + " is not available (requested " + requested + ", in stock " + stock + ")");
         this.productId = productId;
         this.requested = requested;
         this.stock = stock;

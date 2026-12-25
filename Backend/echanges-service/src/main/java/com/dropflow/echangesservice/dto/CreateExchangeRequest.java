@@ -39,7 +39,7 @@ public record CreateExchangeRequest(
         @NotNull @Min(1) @Max(100)
         Integer quantity,
 
-        @Schema(description = "Variant to ship as replacement; defaults to productId", example = "prd_665f1c2a9c")
+        @Schema(description = "Replacement to ship: an M1 SKU (precise size or colour) or an M1 product id; defaults to productId", example = "HOOD-BOXY-BLK-L")
         @Size(max = 64)
         String replacementProductId
 ) {
