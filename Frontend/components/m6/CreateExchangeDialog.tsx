@@ -10,6 +10,7 @@ import { exchanges, M6Error, REASON_LABEL, type Exchange, type ExchangeReason } 
 export default function CreateExchangeDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (e: Exchange) => void }) {
   const [orderId, setOrderId] = useState("");
   const [productId, setProductId] = useState("");
+  const [returnedSku, setReturnedSku] = useState("");
   const [merchantId, setMerchantId] = useState("mrc_007");
   const [quantity, setQuantity] = useState(1);
   const [reason, setReason] = useState<ExchangeReason>("WRONG_SIZE");
@@ -27,6 +28,7 @@ export default function CreateExchangeDialog({ onClose, onCreated }: { onClose: 
       const created = await exchanges.create({
         orderId: orderId.trim(),
         productId: productId.trim(),
+        returnedSku: returnedSku.trim() || undefined,
         merchantId: merchantId.trim(),
         quantity,
         reason,
@@ -66,6 +68,9 @@ export default function CreateExchangeDialog({ onClose, onCreated }: { onClose: 
           </div>
           <Field label="Produit retourné" id="productId">
             <input id="productId" required maxLength={64} value={productId} onChange={(e) => setProductId(e.target.value)} placeholder="prd_tshirt_m" className="df-input df-mono" />
+          </Field>
+          <Field label="Taille retournée : SKU (vide = lue dans la commande)" id="returnedSku">
+            <input id="returnedSku" maxLength={64} value={returnedSku} onChange={(e) => setReturnedSku(e.target.value)} placeholder="TEE-BLK-M" className="df-input df-mono" />
           </Field>
           <Field label="Remplacement : SKU ou ID produit (vide = le même)" id="replacement">
             <input id="replacement" maxLength={64} value={replacementProductId} onChange={(e) => setReplacement(e.target.value)} placeholder="TEE-BLK-L" className="df-input df-mono" />

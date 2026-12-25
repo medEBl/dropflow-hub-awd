@@ -1,9 +1,11 @@
 package com.dropflow.echangesservice.security;
 
 import com.dropflow.echangesservice.client.dto.ProductAvailability;
+import com.dropflow.echangesservice.integration.OrderAnswer;
 import com.dropflow.echangesservice.integration.OrderCheck;
 import com.dropflow.echangesservice.integration.OrderVerifier;
 import com.dropflow.echangesservice.integration.StockChecker;
+import com.dropflow.echangesservice.integration.StockMover;
 import com.dropflow.echangesservice.repository.ExchangeRequestRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,6 +23,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
@@ -51,12 +54,18 @@ class ExchangeSecurityTest {
     @MockitoBean
     private StockChecker stockChecker;
 
+    @MockitoBean
+    private StockMover stockMover;
+
     @BeforeEach
     void clean() {
         repository.deleteAll();
-        when(orderVerifier.check(anyString(), anyString(), anyInt())).thenReturn(OrderCheck.VERIFIED);
+        when(orderVerifier.check(anyString(), anyString(), any(), anyInt()))
+                .thenReturn(new OrderAnswer(OrderCheck.VERIFIED, "TEE-M"));
+        when(stockMover.deduct(any(), any(), anyInt(), any())).thenReturn(StockMover.Result.DONE);
+        when(stockMover.restock(any(), any(), anyInt(), any())).thenReturn(StockMover.Result.DONE);
         when(stockChecker.availability(anyString(), anyInt()))
-                .thenAnswer(inv -> Optional.of(new ProductAvailability(inv.getArgument(0), true, 50)));
+                .thenAnswer(inv -> Optional.of(new ProductAvailability(inv.getArgument(0), "prd_m1", "TEE-L", true, 50)));
     }
 
     /** A Keycloak-like token: preferred_username + realm_access.roles (+ merchant_id for merchants). */

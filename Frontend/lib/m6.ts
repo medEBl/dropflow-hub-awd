@@ -27,12 +27,16 @@ export interface Exchange {
   id: number;
   orderId: string;
   productId: string;
+  /** Taille ou couleur exacte retournée (SKU M1) ; null tant que M3 n'a pas confirmé la commande. */
+  returnedSku: string | null;
   merchantId: string;
   requestedBy: string;
   reason: ExchangeReason;
   description: string | null;
   quantity: number;
   replacementProductId: string;
+  /** SKU sorti du stock de M1 ; rempli à l'approbation. */
+  replacementSku: string | null;
   status: ExchangeStatus;
   orderVerification: OrderVerification;
   decidedBy: string | null;
@@ -46,6 +50,7 @@ export interface Exchange {
 export interface CreateExchange {
   orderId: string;
   productId: string;
+  returnedSku?: string;
   merchantId: string;
   reason: ExchangeReason;
   description?: string;

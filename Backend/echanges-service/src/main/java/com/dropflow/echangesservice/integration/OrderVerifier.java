@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -47,12 +48,13 @@ public class OrderVerifier {
                 .collect(Collectors.toUnmodifiableSet());
     }
 
-    public OrderCheck check(String orderId, String productId, int quantity) {
+    /** @param returnedSku the variant sent back, or null to read it from the order */
+    public OrderAnswer check(String orderId, String productId, String returnedSku, int quantity) {
         return circuitBreaker.run(
-                () -> evaluate(fetchOrder(orderId), productId, quantity, eligibleStatuses),
+                () -> evaluate(fetchOrder(orderId), productId, returnedSku, quantity, eligibleStatuses),
                 failure -> {
                     log.warn("commandes-service unavailable for order {}: {}", orderId, failure.toString());
-                    return OrderCheck.UNAVAILABLE;
+                    return OrderAnswer.refused(OrderCheck.UNAVAILABLE);
                 });
     }
 
@@ -64,21 +66,41 @@ public class OrderVerifier {
         }
     }
 
-    static OrderCheck evaluate(Optional<OrderView> order, String productId, int quantity, Set<String> eligibleStatuses) {
+    static OrderAnswer evaluate(Optional<OrderView> order, String productId, String returnedSku, int quantity,
+                                Set<String> eligibleStatuses) {
         if (order.isEmpty()) {
-            return OrderCheck.ORDER_NOT_FOUND;
+            return OrderAnswer.refused(OrderCheck.ORDER_NOT_FOUND);
         }
         OrderView o = order.get();
         if (o.status() == null || !eligibleStatuses.contains(o.status().toUpperCase(Locale.ROOT))) {
-            return OrderCheck.NOT_DELIVERED;
+            return OrderAnswer.refused(OrderCheck.NOT_DELIVERED);
         }
-        int ordered = o.lines() == null ? 0 : o.lines().stream()
-                .filter(line -> productId.equals(line.productId()))
-                .mapToInt(OrderView.Line::quantity)
+        List<OrderView.Item> items = o.items() == null ? List.of() : o.items().stream()
+                .filter(item -> productId.equals(item.productId()))
+                .toList();
+        if (items.isEmpty()) {
+            return OrderAnswer.refused(OrderCheck.PRODUCT_NOT_IN_ORDER);
+        }
+
+        Set<String> orderedSkus = items.stream().map(item -> Skus.normalize(item.variantSku()))
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        boolean sizesKnown = items.stream().allMatch(item -> Skus.normalize(item.variantSku()) != null);
+        String sku = Skus.normalize(returnedSku);
+        if (sku == null) {
+            if (!sizesKnown || orderedSkus.size() != 1) {
+                return OrderAnswer.refused(OrderCheck.SKU_REQUIRED);
+            }
+            sku = orderedSkus.iterator().next();
+        } else if (sizesKnown && !orderedSkus.contains(sku)) {
+            return OrderAnswer.refused(OrderCheck.SKU_NOT_IN_ORDER);
+        }
+
+        String returned = sku;
+        int ordered = items.stream()
+                .filter(item -> !sizesKnown || returned.equals(Skus.normalize(item.variantSku())))
+                .mapToInt(OrderView.Item::quantity)
                 .sum();
-        if (ordered == 0) {
-            return OrderCheck.PRODUCT_NOT_IN_ORDER;
-        }
-        return quantity > ordered ? OrderCheck.QUANTITY_EXCEEDED : OrderCheck.VERIFIED;
+        return quantity > ordered ? OrderAnswer.refused(OrderCheck.QUANTITY_EXCEEDED)
+                : new OrderAnswer(OrderCheck.VERIFIED, returned);
     }
 }
