@@ -270,6 +270,23 @@ npm run dev          # .env.local : variables de .env.example + M6_API_URL=http:
 
 Contrat de l'API : `Documentation/contracts/m6.md`.
 
+---
+
+## Espace M7 — Conseil marketing (`/support`) & Journal des événements (`/events`)
+
+Écrans du support-service (M7) : les marchands demandent conseil sur une publicité, le support répond ; l'administrateur
+voit tous les événements que M1 à M6 publient sur RabbitMQ, avec un compteur par microservice et l'histoire d'une commande.
+
+| Rôle (realm `dropflow`) | Ce qu'il voit / fait |
+| :--- | :--- |
+| `MERCHANT` | ouvrir un ticket, lire les réponses, le fermer (uniquement **ses** tickets) |
+| `SUPPORT` | voir tous les tickets, répondre, fermer |
+| `ADMIN` | tout, dont le journal `/events` |
+
+La route `app/api/m7/[...path]` relaie `/api/support/**` et `/api/events/**` vers la Gateway en ajoutant le jeton Keycloak,
+ou vers M7 en direct avec `M7_API_URL=http://localhost:8087`. Fichiers : `lib/m7.ts`, `app/support/**`, `app/events/**`,
+`components/m7/**`. Contrat de l'API : `Documentation/contracts/m7.md`.
+
 ## Espace M1 — Produits & Stock (`/products`)
 
 Écrans du m1-product-service (M1) : catalogue fournisseurs avec prix de gros, stock par variante (SKU), réservation de

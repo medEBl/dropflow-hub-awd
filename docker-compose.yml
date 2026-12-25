@@ -116,6 +116,21 @@ services:
       interval: 5s
       retries: 20
 
+  m7-db:
+    # M7 : MongoDB 7 avec authentification (tickets marketing, journal central des événements)
+    image: mongo:7.0
+    profiles: [infra, all]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${M7_MONGO_USER:-m7}
+      MONGO_INITDB_ROOT_PASSWORD: ${M7_MONGO_PASSWORD:-m7dev}
+      MONGO_INITDB_DATABASE: m7_support_db
+    ports: ["27018:27017"]                 # 27017 = base de M1
+    volumes: [m7-db-data:/data/db]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      retries: 20
+
   # ------------------------------------------------------------------ Spring Cloud
   config-server:
     build: ./Backend/config-server
@@ -220,9 +235,26 @@ services:
       eureka-server: { condition: service_started }
       keycloak: { condition: service_healthy }
 
+  m7-support-service:
+    # M7 : tickets de conseil marketing et journal des événements M1-M6 (contrat : Documentation/contracts/m7.md).
+    # S'enregistre dans Eureka sous le nom support-service (routes de la Gateway : /api/support/**, /api/events/**).
+    build: ./Backend/m7-support-service
+    profiles: [all]
+    ports: ["8087:8087"]
+    environment:
+      <<: *spring-env
+      M7_MONGO_URI: mongodb://${M7_MONGO_USER:-m7}:${M7_MONGO_PASSWORD:-m7dev}@m7-db:27017/m7_support_db?authSource=admin
+    depends_on:
+      m7-db: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      config-server: { condition: service_started }
+      eureka-server: { condition: service_started }
+      keycloak: { condition: service_healthy }
+
 volumes:
   rabbitmq-data:
   m1-db-data:
   m2-db-data:
   m3-db-data:
   m6-db-data:
+  m7-db-data:

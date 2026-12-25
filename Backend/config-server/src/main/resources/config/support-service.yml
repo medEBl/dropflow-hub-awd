@@ -1,0 +1,23 @@
+# M7 — support-service (DropFlow Hub): ad-campaign advice tickets and central event log. Contract: Documentation/contracts/m7.md
+# ${VAR:default}: defaults are for a local run; in a container everything comes from the environment.
+# The service's own application.properties holds the same defaults, so M7 still starts when this server is down.
+spring:
+  mongodb:   # service m7-db of the root docker-compose.yml, published on 27018
+    uri: ${M7_MONGO_URI:mongodb://m7:m7dev@localhost:27018/m7_support_db?authSource=admin}
+  rabbitmq:   # reads the queues m7.* bound to dropflow.events.topic (README: 5672 / console 15672)
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:dropflow}
+    password: ${RABBITMQ_PASSWORD:dropflow}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # issuer = URL seen by the browser; jwk-set-uri = Docker-internal URL (avoids "issuer mismatch")
+          issuer-uri: ${KEYCLOAK_ISSUER:http://localhost:8180/realms/dropflow}
+          jwk-set-uri: ${KEYCLOAK_JWKS:http://localhost:8180/realms/dropflow/protocol/openid-connect/certs}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
