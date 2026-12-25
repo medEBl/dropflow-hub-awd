@@ -69,15 +69,15 @@ Pour le rapport de validation et la documentation projet, voici les captures rec
 
 Chaque utilisateur est initialisé avec un mot de passe dev non temporaire et le rôle correspondant inclus dans `realm_access.roles` :
 
-| Rôle | Email / Identifiant | Mot de passe | Périmètre fonctionnel |
+| Rôle | Identifiant | Mot de passe | Périmètre fonctionnel |
 | :--- | :--- | :--- | :--- |
-| **`ADMIN`** | `admin@dropflow.com` | `admin123` | Accès complet, supervision microservices, `/admin` |
-| **`ECOMMERCANT`** | `ecom@dropflow.com` | `ecom123` | Gestion des ventes, catalogue, commandes |
-| **`FOURNISSEUR`** | `fournisseur@dropflow.com` | `fournisseur123` | Gestion des stocks, approvisionnements |
-| **`AGENT_CONFIRMATION`** | `confirmation@dropflow.com` | `confirm123` | Validation téléphonique et contrôle des commandes |
-| **`AGENT_LOGISTIQUE`** | `logistique@dropflow.com` | `logistics123` | Préparation colis, expéditions entrepôt |
-| **`AGENT_FINANCIER`** | `financier@dropflow.com` | `finance123` | Suivi des règlements et facturation |
-| **`AGENT_SUPPORT`** | `support@dropflow.com` | `support123` | Gestion des tickets, litiges et réclamations |
+| **`ADMIN`** | `admin1` | `admin1` | Accès complet, `/admin`, approbation des échanges |
+| **`AGENT`** | `agent1` | `agent1` | Saisie et confirmation des commandes, demandes d'échange |
+| **`LOGISTICS`** | `logistic1` | `logistic1` | Clôture des commandes livrées, inspection des retours |
+| **`SUPPORT`** | `support1` | `support1` | Suivi des commandes et des demandes d'échange |
+| **`MERCHANT`** | `merchant1` | `merchant1` | Produits, boutiques, commandes et échanges de `mrc_007` |
+| **`MERCHANT`** | `merchant2` | `merchant2` | Même périmètre pour `mrc_008` |
+| **`SUPPLIER`** | `supplier1` | `supplier1` | Catalogue et stock du fournisseur `sup_001` |
 
 ---
 
