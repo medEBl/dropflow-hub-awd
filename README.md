@@ -33,7 +33,7 @@ Java 17 · Spring Boot 3.5.x · Spring Cloud 2025.0.x · Eureka · Spring Cloud 
 | M4 Logistics | 8084 |
 | M5 Transactions | 8085 |
 | M6 Exchange | 8086 |
-| M7 Support & Logs | 8087 |
+| M7 Support & Logs (Eureka name `support-service`) | 8087 |
 | Eureka | 8761 |
 | Config Server | 8888 |
 | Keycloak | 8180 |

@@ -17,7 +17,7 @@ Un projet Maven par microservice, plus l'infrastructure Spring Cloud commune :
 
 ## Lancer en local
 ```bash
-docker compose --profile infra up -d          # RabbitMQ + Keycloak (realm dropflow, voir Backend/keycloak) + bases (M1, M2, M3, M6)
+docker compose --profile infra up -d          # RabbitMQ + Keycloak (realm dropflow, voir Backend/keycloak) + bases (M1, M2, M3, M6, M7)
 cd Backend/config-server && mvn spring-boot:run
 cd Backend/eureka-server && mvn spring-boot:run
 cd Backend/api-gateway   && ./mvnw spring-boot:run
