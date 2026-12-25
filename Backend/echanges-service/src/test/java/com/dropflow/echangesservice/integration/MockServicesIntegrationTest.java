@@ -141,6 +141,28 @@ class MockServicesIntegrationTest {
     }
 
     @Test
+    void replacementCanBeASku() throws Exception {
+        long id = idOf(create("ord_1001", "prd_tshirt_m", "TEE-BLK-L").andExpect(status().isCreated()));
+        inspect(id);
+
+        approve(id).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("APPROVED"));
+    }
+
+    @Test
+    void replacementUnknownToM1Is409WithoutTrippingTheBreaker() throws Exception {
+        for (String unknown : new String[]{"prd_missing_1", "MISSING-SKU"}) {
+            repository.deleteAll();
+            long id = idOf(create("ord_1001", "prd_tshirt_m", unknown).andExpect(status().isCreated()));
+            inspect(id);
+
+            approve(id)
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.type").value("https://dropflow-hub.local/problems/replacement-unavailable"));
+        }
+        assertThat(circuitBreakers.circuitBreaker(StockChecker.BREAKER).getMetrics().getNumberOfFailedCalls()).isZero();
+    }
+
+    @Test
     void m1DownIs503() throws Exception {
         long id = idOf(create("ord_1001", "prd_tshirt_m", "prd_down_1").andExpect(status().isCreated()));
         inspect(id);

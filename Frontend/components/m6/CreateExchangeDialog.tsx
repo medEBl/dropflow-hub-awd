@@ -67,8 +67,8 @@ export default function CreateExchangeDialog({ onClose, onCreated }: { onClose: 
           <Field label="Produit retourné" id="productId">
             <input id="productId" required maxLength={64} value={productId} onChange={(e) => setProductId(e.target.value)} placeholder="prd_tshirt_m" className="df-input df-mono" />
           </Field>
-          <Field label="Produit de remplacement (vide = le même)" id="replacement">
-            <input id="replacement" maxLength={64} value={replacementProductId} onChange={(e) => setReplacement(e.target.value)} placeholder="prd_tshirt_l" className="df-input df-mono" />
+          <Field label="Remplacement : SKU ou ID produit (vide = le même)" id="replacement">
+            <input id="replacement" maxLength={64} value={replacementProductId} onChange={(e) => setReplacement(e.target.value)} placeholder="TEE-BLK-L" className="df-input df-mono" />
           </Field>
           <div className="grid grid-cols-2 gap-[1em]">
             <Field label="Motif" id="reason">
