@@ -54,4 +54,9 @@ public class ReturnInspection {
     @CreationTimestamp
     @Column(name = "inspected_at", nullable = false, updatable = false)
     private Instant inspectedAt;
+
+    /** A damaged, defective or incomplete item never goes back in stock, even if the inspector ticked the box. */
+    public boolean isRestockable() {
+        return restockEligible && itemCondition.isIntact();
+    }
 }

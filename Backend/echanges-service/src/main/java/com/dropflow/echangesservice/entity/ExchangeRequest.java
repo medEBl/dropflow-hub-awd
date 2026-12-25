@@ -51,6 +51,10 @@ public class ExchangeRequest {
     @Column(name = "product_id", nullable = false, length = 64)
     private String productId;
 
+    /** Exact variant (M1 SKU) the customer sends back; null until M3 confirms the order. */
+    @Column(name = "returned_sku", length = 64)
+    private String returnedSku;
+
     @Column(name = "merchant_id", nullable = false, length = 64)
     private String merchantId;
 
@@ -72,6 +76,10 @@ public class ExchangeRequest {
     /** Product (variant) to ship as replacement; defaults to productId. */
     @Column(name = "replacement_product_id", nullable = false, length = 64)
     private String replacementProductId;
+
+    /** Exact variant (M1 SKU) taken out of stock for the customer; set on approval. */
+    @Column(name = "replacement_sku", length = 64)
+    private String replacementSku;
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)

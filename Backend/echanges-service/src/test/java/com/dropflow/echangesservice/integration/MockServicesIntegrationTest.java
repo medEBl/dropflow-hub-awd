@@ -77,10 +77,12 @@ class MockServicesIntegrationTest {
     void deliveredOrderIsVerifiedAndCanBeApproved() throws Exception {
         long id = idOf(create("ord_1001", "prd_tshirt_m", "prd_tshirt_l")
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.orderVerification").value("VERIFIED")));
+                .andExpect(jsonPath("$.orderVerification").value("VERIFIED"))
+                .andExpect(jsonPath("$.returnedSku").value("TSHIRT-M")));
         inspect(id);
 
         approve(id).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("APPROVED"));
+        assertThat(repository.findById(id).orElseThrow().getReplacementSku()).isEqualTo("SKU-PRD_TSHIRT_L");
     }
 
     @Test
@@ -175,12 +177,12 @@ class MockServicesIntegrationTest {
     @Test
     void repeatedFailuresOpenTheCircuit() {
         for (int i = 0; i < 5; i++) {
-            assertThat(orderVerifier.check("ord_down_" + i, "prd_tshirt_m", 1)).isEqualTo(OrderCheck.UNAVAILABLE);
+            assertThat(orderVerifier.check("ord_down_" + i, "prd_tshirt_m", null, 1).check()).isEqualTo(OrderCheck.UNAVAILABLE);
         }
         assertThat(circuitBreakers.circuitBreaker(OrderVerifier.BREAKER).getState())
                 .isEqualTo(CircuitBreaker.State.OPEN);
 
         // While open, even a healthy order is not sent to M3: the fallback answers at once.
-        assertThat(orderVerifier.check("ord_1001", "prd_tshirt_m", 1)).isEqualTo(OrderCheck.UNAVAILABLE);
+        assertThat(orderVerifier.check("ord_1001", "prd_tshirt_m", null, 1).check()).isEqualTo(OrderCheck.UNAVAILABLE);
     }
 }

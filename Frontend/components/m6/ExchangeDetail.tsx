@@ -89,8 +89,10 @@ export default function ExchangeDetail({ id, roles }: { id: string; roles: strin
                 <dd>{item.description || "—"}</dd>
                 <dt>Quantité</dt>
                 <dd className="df-mono">{item.quantity}</dd>
+                <dt>Taille retournée</dt>
+                <dd className="df-mono">{item.returnedSku ?? "—"}</dd>
                 <dt>Remplacement</dt>
-                <dd className="df-mono">{item.replacementProductId}</dd>
+                <dd className="df-mono">{item.replacementSku ?? item.replacementProductId}</dd>
                 <dt>Marchand</dt>
                 <dd className="df-mono">{item.merchantId}</dd>
                 <dt>Demandeur</dt>
@@ -273,7 +275,7 @@ function ApproveForm({ item, act }: { item: Exchange; act: Act }) {
         <CheckCircle2 className="w-[1.1em] h-[1.1em]" style={{ color: "var(--df-aqua)" }} /> Approuver l&apos;échange
       </h3>
       <p className="df-small">
-        Le remplacement <span className="df-mono">{item.replacementProductId}</span> ×{item.quantity} sera expédié (événement exchange.approved sur RabbitMQ).
+        Le remplacement <span className="df-mono">{item.replacementProductId}</span> ×{item.quantity} sort du stock de M1 et sera expédié. L&apos;article retourné est remis en stock si l&apos;inspection le permet.
       </p>
       <Field label="Commentaire (facultatif)" id="comment">
         <input id="comment" maxLength={500} value={comment} onChange={(e) => setComment(e.target.value)} className="df-input" placeholder="Article intact, remplacement accordé" />
