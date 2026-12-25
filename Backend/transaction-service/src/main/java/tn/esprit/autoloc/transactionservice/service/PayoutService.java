@@ -1,0 +1,189 @@
+package tn.esprit.autoloc.transactionservice.service;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import tn.esprit.autoloc.transactionservice.dto.PayoutRequestDTO;
+import tn.esprit.autoloc.transactionservice.dto.PayoutResponseDTO;
+import tn.esprit.autoloc.transactionservice.dto.PayoutStatusUpdateDTO;
+import tn.esprit.autoloc.transactionservice.entity.MerchantWallet;
+import tn.esprit.autoloc.transactionservice.entity.Payout;
+import tn.esprit.autoloc.transactionservice.entity.PayoutMovement;
+import tn.esprit.autoloc.transactionservice.enums.PayoutStatus;
+import tn.esprit.autoloc.transactionservice.enums.PayoutMovementType;
+import tn.esprit.autoloc.transactionservice.enums.WalletType;
+import tn.esprit.autoloc.transactionservice.exception.InsufficientBalanceException;
+import tn.esprit.autoloc.transactionservice.exception.InvalidPayoutStatusTransitionException;
+import tn.esprit.autoloc.transactionservice.exception.InvalidFinancialAmountException;
+import tn.esprit.autoloc.transactionservice.exception.WalletNotFoundException;
+import tn.esprit.autoloc.transactionservice.repository.MerchantWalletRepository;
+import tn.esprit.autoloc.transactionservice.repository.PayoutRepository;
+import tn.esprit.autoloc.transactionservice.repository.PayoutMovementRepository;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.List;
+
+@Service
+public class PayoutService {
+
+    private static final BigDecimal MAX_AMOUNT = new BigDecimal("9999999999.99");
+
+    private final MerchantWalletRepository merchantWalletRepository;
+    private final PayoutRepository payoutRepository;
+    private final PayoutMovementRepository payoutMovementRepository;
+
+    public PayoutService(
+            MerchantWalletRepository merchantWalletRepository,
+            PayoutRepository payoutRepository,
+            PayoutMovementRepository payoutMovementRepository) {
+        this.merchantWalletRepository = merchantWalletRepository;
+        this.payoutRepository = payoutRepository;
+        this.payoutMovementRepository = payoutMovementRepository;
+    }
+
+    @Transactional
+    public PayoutResponseDTO requestPayout(Long merchantId, PayoutRequestDTO request) {
+        if (merchantId == null || merchantId <= 0 || request == null
+                || request.getAmount() == null || request.getIdempotencyKey() == null
+                || request.getIdempotencyKey().isBlank()) {
+            throw new InvalidFinancialAmountException("Merchant, amount and idempotency key are required");
+        }
+        if (request.getAmount().signum() <= 0 || request.getAmount().compareTo(MAX_AMOUNT) > 0) {
+            throw new InvalidFinancialAmountException("Payout amount is outside the supported monetary range");
+        }
+        BigDecimal amount = request.getAmount().setScale(2, RoundingMode.HALF_UP);
+        if (amount.signum() <= 0) {
+            throw new InvalidFinancialAmountException("Payout amount must be positive");
+        }
+
+        var existing = payoutRepository.findByIdempotencyKey(request.getIdempotencyKey());
+        if (existing.isPresent()) {
+            return existingResponse(existing.get(), merchantId, amount);
+        }
+
+        MerchantWallet wallet = merchantWalletRepository.findByMerchantIdForUpdate(merchantId)
+                .orElseThrow(() -> new WalletNotFoundException("Merchant wallet not found"));
+        // Recheck after acquiring the wallet lock so concurrent requests using the same key are idempotent.
+        existing = payoutRepository.findByIdempotencyKey(request.getIdempotencyKey());
+        if (existing.isPresent()) {
+            return existingResponse(existing.get(), merchantId, amount);
+        }
+        if (wallet.getAvailableBalance().compareTo(amount) < 0) {
+            throw new InsufficientBalanceException("Payout amount exceeds available balance");
+        }
+
+        wallet.setAvailableBalance(wallet.getAvailableBalance().subtract(amount));
+        merchantWalletRepository.save(wallet);
+
+        Payout payout = new Payout();
+        payout.setOwnerId(merchantId);
+        payout.setWalletType(WalletType.MERCHANT);
+        payout.setAmount(amount);
+        payout.setPaymentMethod(request.getPaymentMethod());
+        payout.setPaymentDetails(request.getPaymentDetails());
+        payout.setIdempotencyKey(request.getIdempotencyKey());
+        payout.setStatus(PayoutStatus.REQUESTED);
+        Payout savedPayout = payoutRepository.saveAndFlush(payout);
+        recordMovement(savedPayout, PayoutMovementType.RESERVATION, amount.negate());
+        return toResponse(savedPayout);
+    }
+
+    @Transactional(readOnly = true)
+    public List<PayoutResponseDTO> getMerchantPayouts(Long merchantId) {
+        if (merchantId == null || merchantId <= 0) {
+            throw new InvalidFinancialAmountException("Merchant ID must be positive");
+        }
+        return payoutRepository.findByOwnerIdAndWalletTypeOrderByRequestedAtDesc(
+                        merchantId, WalletType.MERCHANT)
+                .stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
+    @Transactional
+    public PayoutResponseDTO updatePayoutStatus(Long payoutId, PayoutStatusUpdateDTO request) {
+        if (payoutId == null || payoutId <= 0 || request == null || request.getStatus() == null) {
+            throw new InvalidPayoutStatusTransitionException("Payout ID and target status are required");
+        }
+        Payout payout = payoutRepository.findByIdForUpdate(payoutId)
+                .orElseThrow(() -> new WalletNotFoundException("Payout not found"));
+        PayoutStatus currentStatus = payout.getStatus();
+        PayoutStatus targetStatus = request.getStatus();
+        if (targetStatus == PayoutStatus.PAID) {
+            throw new InvalidPayoutStatusTransitionException(
+                    "Payout can only be marked paid after a trusted external payment confirmation");
+        }
+        if (currentStatus == targetStatus) {
+            return toResponse(payout);
+        }
+
+        boolean reserved = currentStatus == PayoutStatus.REQUESTED || currentStatus == PayoutStatus.APPROVED;
+        boolean allowed = switch (currentStatus) {
+            case REQUESTED -> targetStatus == PayoutStatus.APPROVED
+                    || targetStatus == PayoutStatus.REJECTED
+                    || targetStatus == PayoutStatus.CANCELLED;
+            case APPROVED -> targetStatus == PayoutStatus.PAID
+                    || targetStatus == PayoutStatus.REJECTED
+                    || targetStatus == PayoutStatus.CANCELLED;
+            case REJECTED, PAID, CANCELLED -> false;
+        };
+        if (!allowed) {
+            throw new InvalidPayoutStatusTransitionException(
+                    "Payout cannot transition from " + currentStatus + " to " + targetStatus);
+        }
+
+        boolean releasesReservation = reserved
+                && (targetStatus == PayoutStatus.REJECTED || targetStatus == PayoutStatus.CANCELLED);
+        if (releasesReservation) {
+            MerchantWallet wallet = merchantWalletRepository.findByMerchantIdForUpdate(payout.getOwnerId())
+                    .orElseThrow(() -> new WalletNotFoundException("Merchant wallet not found"));
+            wallet.setAvailableBalance(wallet.getAvailableBalance().add(payout.getAmount()));
+            merchantWalletRepository.save(wallet);
+            recordMovement(
+                    payout,
+                    targetStatus == PayoutStatus.REJECTED
+                            ? PayoutMovementType.REJECTED
+                            : PayoutMovementType.CANCELLED,
+                    payout.getAmount());
+        }
+
+        payout.setStatus(targetStatus);
+        payout.setAdminNote(request.getAdminNote());
+        if (targetStatus == PayoutStatus.PAID
+                || targetStatus == PayoutStatus.REJECTED
+                || targetStatus == PayoutStatus.CANCELLED) {
+            payout.setProcessedAt(java.time.LocalDateTime.now());
+        }
+        return toResponse(payoutRepository.save(payout));
+    }
+
+    private void recordMovement(Payout payout, PayoutMovementType movementType, BigDecimal balanceChange) {
+        payoutMovementRepository.save(new PayoutMovement(
+                payout.getId(),
+                payout.getOwnerId(),
+                movementType,
+                payout.getAmount(),
+                balanceChange
+        ));
+    }
+
+    private PayoutResponseDTO existingResponse(Payout payout, Long merchantId, BigDecimal amount) {
+        if (!payout.getOwnerId().equals(merchantId) || payout.getAmount().compareTo(amount) != 0) {
+            throw new InvalidFinancialAmountException(
+                    "Idempotency key has already been used for a different payout");
+        }
+        return toResponse(payout);
+    }
+
+    private PayoutResponseDTO toResponse(Payout payout) {
+        PayoutResponseDTO response = new PayoutResponseDTO();
+        response.setId(payout.getId());
+        response.setMerchantId(payout.getOwnerId());
+        response.setAmount(payout.getAmount());
+        response.setStatus(payout.getStatus());
+        response.setIdempotencyKey(payout.getIdempotencyKey());
+        response.setRequestedAt(payout.getRequestedAt());
+        response.setProcessedAt(payout.getProcessedAt());
+        return response;
+    }
+}

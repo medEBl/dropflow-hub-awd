@@ -1,0 +1,189 @@
+package tn.esprit.autoloc.transactionservice.service;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import tn.esprit.autoloc.transactionservice.dto.PayoutRequestDTO;
+import tn.esprit.autoloc.transactionservice.dto.PayoutStatusUpdateDTO;
+import tn.esprit.autoloc.transactionservice.entity.MerchantWallet;
+import tn.esprit.autoloc.transactionservice.entity.Payout;
+import tn.esprit.autoloc.transactionservice.entity.PayoutMovement;
+import tn.esprit.autoloc.transactionservice.enums.PayoutStatus;
+import tn.esprit.autoloc.transactionservice.enums.PayoutMovementType;
+import tn.esprit.autoloc.transactionservice.exception.InsufficientBalanceException;
+import tn.esprit.autoloc.transactionservice.exception.InvalidFinancialAmountException;
+import tn.esprit.autoloc.transactionservice.exception.InvalidPayoutStatusTransitionException;
+import tn.esprit.autoloc.transactionservice.repository.MerchantWalletRepository;
+import tn.esprit.autoloc.transactionservice.repository.PayoutRepository;
+import tn.esprit.autoloc.transactionservice.repository.PayoutMovementRepository;
+
+import java.math.BigDecimal;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+class PayoutServiceTest {
+
+    @Mock private MerchantWalletRepository merchantWalletRepository;
+    @Mock private PayoutRepository payoutRepository;
+    @Mock private PayoutMovementRepository payoutMovementRepository;
+    private PayoutService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new PayoutService(merchantWalletRepository, payoutRepository, payoutMovementRepository);
+    }
+
+    @Test
+    void payoutDeductsAvailableBalance() {
+        MerchantWallet wallet = wallet("500.00");
+        when(payoutRepository.findByIdempotencyKey("request-1")).thenReturn(Optional.empty());
+        when(merchantWalletRepository.findByMerchantIdForUpdate(20L)).thenReturn(Optional.of(wallet));
+        when(payoutRepository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.requestPayout(20L, payout("200.00", "request-1"));
+
+        assertEquals(new BigDecimal("300.00"), wallet.getAvailableBalance());
+        verify(payoutRepository).saveAndFlush(any());
+        org.mockito.ArgumentCaptor<PayoutMovement> movement =
+                org.mockito.ArgumentCaptor.forClass(PayoutMovement.class);
+        verify(payoutMovementRepository).save(movement.capture());
+        assertEquals(PayoutMovementType.RESERVATION, movement.getValue().getMovementType());
+        assertEquals(new BigDecimal("-200.00"), movement.getValue().getBalanceChange());
+    }
+
+    @Test
+    void payoutAboveBalanceIsRejected() {
+        when(payoutRepository.findByIdempotencyKey("request-1")).thenReturn(Optional.empty());
+        when(merchantWalletRepository.findByMerchantIdForUpdate(20L)).thenReturn(Optional.of(wallet("100.00")));
+
+        assertThrows(InsufficientBalanceException.class,
+                () -> service.requestPayout(20L, payout("200.00", "request-1")));
+        verify(payoutRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void negativePayoutAmountIsRejected() {
+        assertThrows(InvalidFinancialAmountException.class,
+                () -> service.requestPayout(20L, payout("-1.00", "request-1")));
+        verifyNoInteractions(merchantWalletRepository, payoutRepository);
+    }
+
+    @Test
+    void sameIdempotencyKeyDoesNotDeductTwice() {
+        var existing = new tn.esprit.autoloc.transactionservice.entity.Payout();
+        existing.setOwnerId(20L);
+        existing.setAmount(new BigDecimal("200.00"));
+        existing.setIdempotencyKey("request-1");
+        when(payoutRepository.findByIdempotencyKey("request-1")).thenReturn(Optional.of(existing));
+
+        service.requestPayout(20L, payout("200.00", "request-1"));
+
+        verifyNoInteractions(merchantWalletRepository);
+        verify(payoutRepository, never()).saveAndFlush(any());
+        verifyNoInteractions(payoutMovementRepository);
+    }
+
+    @Test
+    void rejectingRequestedPayoutRestoresReservedFundsOnce() {
+        Payout payout = new Payout();
+        payout.setOwnerId(20L);
+        payout.setWalletType(tn.esprit.autoloc.transactionservice.enums.WalletType.MERCHANT);
+        payout.setAmount(new BigDecimal("200.00"));
+        payout.setStatus(PayoutStatus.REQUESTED);
+        MerchantWallet wallet = wallet("300.00");
+        when(payoutRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(payout));
+        when(merchantWalletRepository.findByMerchantIdForUpdate(20L)).thenReturn(Optional.of(wallet));
+        when(payoutRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(merchantWalletRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        PayoutStatusUpdateDTO update = new PayoutStatusUpdateDTO();
+        update.setStatus(PayoutStatus.REJECTED);
+        service.updatePayoutStatus(1L, update);
+        service.updatePayoutStatus(1L, update);
+
+        assertEquals(new BigDecimal("500.00"), wallet.getAvailableBalance());
+        assertEquals(PayoutStatus.REJECTED, payout.getStatus());
+        verify(merchantWalletRepository, times(1)).save(wallet);
+        org.mockito.ArgumentCaptor<PayoutMovement> movement =
+                org.mockito.ArgumentCaptor.forClass(PayoutMovement.class);
+        verify(payoutMovementRepository).save(movement.capture());
+        assertEquals(PayoutMovementType.REJECTED, movement.getValue().getMovementType());
+        assertEquals(new BigDecimal("200.00"), movement.getValue().getBalanceChange());
+    }
+
+    @Test
+    void paidPayoutCannotBeProcessedAgainWithAnotherStatus() {
+        Payout payout = new Payout();
+        payout.setStatus(PayoutStatus.PAID);
+        when(payoutRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(payout));
+        PayoutStatusUpdateDTO update = new PayoutStatusUpdateDTO();
+        update.setStatus(PayoutStatus.REJECTED);
+
+        assertThrows(InvalidPayoutStatusTransitionException.class,
+                () -> service.updatePayoutStatus(1L, update));
+        verifyNoInteractions(merchantWalletRepository);
+    }
+
+    @Test
+    void genericStatusUpdateCannotConfirmUnverifiedExternalPayment() {
+        Payout payout = new Payout();
+        payout.setStatus(PayoutStatus.APPROVED);
+        when(payoutRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(payout));
+        PayoutStatusUpdateDTO update = new PayoutStatusUpdateDTO();
+        update.setStatus(PayoutStatus.PAID);
+
+        assertThrows(InvalidPayoutStatusTransitionException.class,
+                () -> service.updatePayoutStatus(1L, update));
+
+        assertEquals(PayoutStatus.APPROVED, payout.getStatus());
+        verifyNoInteractions(merchantWalletRepository, payoutMovementRepository);
+        verify(payoutRepository, never()).save(any());
+    }
+
+    @Test
+    void cancellingRequestedPayoutRestoresReservationAndRecordsOneMovement() {
+        Payout payout = new Payout();
+        payout.setOwnerId(20L);
+        payout.setWalletType(tn.esprit.autoloc.transactionservice.enums.WalletType.MERCHANT);
+        payout.setAmount(new BigDecimal("200.00"));
+        payout.setStatus(PayoutStatus.REQUESTED);
+        MerchantWallet wallet = wallet("300.00");
+        when(payoutRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(payout));
+        when(merchantWalletRepository.findByMerchantIdForUpdate(20L)).thenReturn(Optional.of(wallet));
+        when(payoutRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(merchantWalletRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        PayoutStatusUpdateDTO update = new PayoutStatusUpdateDTO();
+        update.setStatus(PayoutStatus.CANCELLED);
+
+        service.updatePayoutStatus(1L, update);
+        service.updatePayoutStatus(1L, update);
+
+        assertEquals(new BigDecimal("500.00"), wallet.getAvailableBalance());
+        org.mockito.ArgumentCaptor<PayoutMovement> movement =
+                org.mockito.ArgumentCaptor.forClass(PayoutMovement.class);
+        verify(payoutMovementRepository).save(movement.capture());
+        assertEquals(PayoutMovementType.CANCELLED, movement.getValue().getMovementType());
+        assertEquals(new BigDecimal("200.00"), movement.getValue().getBalanceChange());
+    }
+
+    private MerchantWallet wallet(String balance) {
+        MerchantWallet wallet = new MerchantWallet();
+        wallet.setMerchantId(20L);
+        wallet.setAvailableBalance(new BigDecimal(balance));
+        return wallet;
+    }
+
+    private PayoutRequestDTO payout(String amount, String key) {
+        PayoutRequestDTO request = new PayoutRequestDTO();
+        request.setAmount(new BigDecimal(amount));
+        request.setIdempotencyKey(key);
+        return request;
+    }
+}
