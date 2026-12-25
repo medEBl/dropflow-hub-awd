@@ -67,7 +67,7 @@ export default async function ExchangesLayout({ children }: { children: React.Re
       <footer className="relative border-t border-[var(--df-line)] pb-[7em]">
         <div className="df-container flex flex-col sm:flex-row items-center justify-between gap-[0.75em] py-[1.75em]">
           <span className="df-eyebrow">Demande → M3 (commande) · M1 (stock) → inspection → décision → RabbitMQ</span>
-          <span className="df-small df-mono">dropflow.exchanges</span>
+          <span className="df-small df-mono">dropflow.events.topic</span>
         </div>
       </footer>
       <ExchangesDock />
