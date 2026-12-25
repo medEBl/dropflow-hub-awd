@@ -6,7 +6,7 @@ spring:
     url: ${DB_URL:jdbc:mysql://localhost:3306/dropflow_echanges?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC}
     username: ${DB_USER:root}
     password: ${DB_PASSWORD:}
-  rabbitmq:   # events on the exchange dropflow.exchanges (README: 5672 / console 15672)
+  rabbitmq:   # events on the exchange dropflow.events.topic (README: 5672 / console 15672)
     host: ${RABBITMQ_HOST:localhost}
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USER:dropflow}
