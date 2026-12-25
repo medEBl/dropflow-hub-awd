@@ -4,14 +4,15 @@ import { ShieldCheck, LogIn, Lock, CheckCircle2, UserCircle2 } from "lucide-reac
 
 export const dynamic = "force-dynamic";
 
+/** Comptes du realm dropflow (Backend/keycloak/dropflow-realm.json) : à garder identiques. */
 const TEST_ACCOUNTS = [
-  { role: "ADMIN", email: "admin@dropflow.com", pass: "admin123", desc: "Super-administrateur plateforme" },
-  { role: "ECOMMERCANT", email: "ecom@dropflow.com", pass: "ecom123", desc: "Gestion des boutiques et ventes" },
-  { role: "FOURNISSEUR", email: "fournisseur@dropflow.com", pass: "fournisseur123", desc: "Gestion des stocks & catalogue" },
-  { role: "AGENT_CONFIRMATION", email: "confirmation@dropflow.com", pass: "confirm123", desc: "Validation des commandes" },
-  { role: "AGENT_LOGISTIQUE", email: "logistique@dropflow.com", pass: "logistics123", desc: "Préparation et expéditions" },
-  { role: "AGENT_FINANCIER", email: "financier@dropflow.com", pass: "finance123", desc: "Facturation et règlements" },
-  { role: "AGENT_SUPPORT", email: "support@dropflow.com", pass: "support123", desc: "Assistance et litiges clients" },
+  { role: "ADMIN", username: "admin1", pass: "admin1", desc: "Super-administrateur plateforme" },
+  { role: "AGENT", username: "agent1", pass: "agent1", desc: "Call center : commandes et échanges" },
+  { role: "LOGISTICS", username: "logistic1", pass: "logistic1", desc: "Livraison et inspection des retours" },
+  { role: "SUPPORT", username: "support1", pass: "support1", desc: "Assistance et litiges clients" },
+  { role: "MERCHANT", username: "merchant1", pass: "merchant1", desc: "Boutique mrc_007" },
+  { role: "MERCHANT", username: "merchant2", pass: "merchant2", desc: "Boutique mrc_008" },
+  { role: "SUPPLIER", username: "supplier1", pass: "supplier1", desc: "Catalogue et stock de sup_001" },
 ];
 
 export default async function LoginPage({
@@ -111,14 +112,15 @@ export default async function LoginPage({
           <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
             {TEST_ACCOUNTS.map((acc) => (
               <div
-                key={acc.role}
+                key={acc.username}
+                title={acc.desc}
                 className="flex items-center justify-between p-2 rounded-lg bg-slate-800/60 border border-slate-700/50 hover:border-brand-500/40 transition"
               >
                 <div>
                   <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold bg-brand-500/20 text-brand-400 mr-1.5">
                     {acc.role}
                   </span>
-                  <span className="font-mono text-slate-200">{acc.email}</span>
+                  <span className="font-mono text-slate-200">{acc.username}</span>
                 </div>
                 <div className="flex items-center gap-1 font-mono text-[11px] text-slate-400">
                   <Lock className="w-3 h-3 text-slate-500" />
