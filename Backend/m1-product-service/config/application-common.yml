@@ -12,6 +12,6 @@ spring:
     oauth2:
       resourceserver:
         jwt:
-          # Le realm doit être celui du Keycloak de l'équipe : l'émetteur (iss) des jetons est vérifié par M1.
-          issuer-uri: ${KEYCLOAK_ISSUER:http://localhost:8180/realms/dropwear}
-          jwk-set-uri: ${KEYCLOAK_JWKS:http://localhost:8180/realms/dropwear/protocol/openid-connect/certs}
+          # Realm « dropflow » du Keycloak de l'équipe (Backend/keycloak/dropflow-realm.json) : l'émetteur (iss) des jetons est vérifié par M1.
+          issuer-uri: ${KEYCLOAK_ISSUER:http://localhost:8180/realms/dropflow}
+          jwk-set-uri: ${KEYCLOAK_JWKS:http://localhost:8180/realms/dropflow/protocol/openid-connect/certs}

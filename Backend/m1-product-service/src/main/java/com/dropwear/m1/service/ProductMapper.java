@@ -26,7 +26,7 @@ public final class ProductMapper {
     public static ProductResponse toResponse(Product product, Actor actor) {
         boolean internal = seesInternalStock(actor, product);
         return new ProductResponse(
-                product.getId(), product.getSupplierId(), product.getName(), product.getDescription(), product.getBrand(),
+                product.getId(), product.getSupplierId(), product.getName(), product.getDescription(), product.getBrand(), product.getImageUrl(),
                 product.getCategory(), product.getCurrency(), product.getStatus(),
                 product.getAttributes() == null ? null : new LinkedHashMap<>(product.getAttributes()),
                 product.getVariants().stream().map(v -> toResponse(v, internal)).toList(),

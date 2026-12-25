@@ -65,6 +65,11 @@ public class ProductService {
         return sku == null ? null : sku.trim().toUpperCase(Locale.ROOT);
     }
 
+    /** Une chaîne vide ou blanche (champ vidé dans un formulaire) équivaut à « pas d'image ». */
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
     // ---------------------------------------------------------------------------------------------- création
 
     public Product create(Actor actor, CreateProductRequest request) {
@@ -93,6 +98,7 @@ public class ProductService {
         product.setName(request.name().trim());
         product.setDescription(request.description());
         product.setBrand(request.brand());
+        product.setImageUrl(blankToNull(request.imageUrl()));
         product.setCategory(request.category());
         product.setCurrency(request.currency() != null ? request.currency().toUpperCase(Locale.ROOT)
                 : properties.getDefaultCurrency());
@@ -251,6 +257,9 @@ public class ProductService {
         if (request.brand() != null) {
             product.setBrand(request.brand());
         }
+        if (request.imageUrl() != null) {
+            product.setImageUrl(blankToNull(request.imageUrl()));   // chaîne vide : retire l'image
+        }
         if (request.category() != null) {
             product.setCategory(request.category());
         }
@@ -260,7 +269,7 @@ public class ProductService {
         // Mise à jour ciblée des champs descriptifs : ne touche jamais aux compteurs de stock (écrits atomiquement ailleurs).
         org.springframework.data.mongodb.core.query.Update update = new org.springframework.data.mongodb.core.query.Update()
                 .set("name", product.getName()).set("description", product.getDescription())
-                .set("brand", product.getBrand()).set("category", product.getCategory())
+                .set("brand", product.getBrand()).set("imageUrl", product.getImageUrl()).set("category", product.getCategory())
                 .set("attributes", product.getAttributes()).set("updatedAt", Instant.now());
         mongo.updateFirst(new Query(Criteria.where("_id").is(productId)), update, Product.class);
         return productRepository.findById(productId).orElseThrow(() -> NotFoundException.product(productId));

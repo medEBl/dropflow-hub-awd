@@ -61,6 +61,21 @@ services:
       start_period: 30s
 
   # ------------------------------------------------------------------ bases de données (1 par service)
+  m1-db:
+    # M1 : MongoDB 7 avec authentification (catalogue, stock, réservations, journal des mouvements)
+    image: mongo:7.0
+    profiles: [infra, all]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${M1_MONGO_USER:-m1}
+      MONGO_INITDB_ROOT_PASSWORD: ${M1_MONGO_PASSWORD:-m1dev}
+      MONGO_INITDB_DATABASE: m1_product_db
+    ports: ["27017:27017"]
+    volumes: [m1-db-data:/data/db]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      retries: 20
+
   m2-db:
     image: postgres:16-alpine
     profiles: [infra, all]
@@ -129,6 +144,22 @@ services:
       eureka-server: { condition: service_started }
 
   # ------------------------------------------------------------------ microservices
+  m1-product-service:
+    # M1 : catalogue fournisseurs, stock partagé et réservations (contrat : Documentation/contracts/m1-product-stock/).
+    # S'enregistre dans Eureka sous le nom produits-service (route de la Gateway : /api/products/**).
+    build: ./Backend/m1-product-service
+    profiles: [all]
+    ports: ["8081:8081"]
+    environment:
+      <<: *spring-env
+      M1_MONGO_URI: mongodb://${M1_MONGO_USER:-m1}:${M1_MONGO_PASSWORD:-m1dev}@m1-db:27017/m1_product_db?authSource=admin
+    depends_on:
+      m1-db: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      config-server: { condition: service_started }
+      eureka-server: { condition: service_started }
+      keycloak: { condition: service_healthy }
+
   m2-integration-service:
     build: ./Backend/m2-integration-service
     profiles: [all]
@@ -159,10 +190,14 @@ services:
       MYSQL_USER: root
       MYSQL_PASSWORD: ${M3_DB_PASSWORD:-root}
       M1_URL: ""                           # vide = M1 trouve par Eureka (produits-service)
+      # Jeton SERVICE de M3 pour appeler M1 (client Keycloak m3-order-service, client_credentials)
+      CLIENT_SECRET: ${M3_SERVICE_SECRET:-m3-order-service-secret}
+      KEYCLOAK_TOKEN_URI: http://keycloak:8080/realms/dropflow/protocol/openid-connect/token
     depends_on:
       m3-db: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
       eureka-server: { condition: service_started }
+      keycloak: { condition: service_healthy }
 
   echanges-service:
     # M6 : demandes d'échange et inspections des retours (contrat : Documentation/contracts/m6.md).
@@ -187,6 +222,7 @@ services:
 
 volumes:
   rabbitmq-data:
+  m1-db-data:
   m2-db-data:
   m3-db-data:
   m6-db-data:

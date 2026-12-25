@@ -1,0 +1,54 @@
+/* M3 · Commandes & Call center : petits compléments au thème « Dock » de M2 (app/integrations/flow.css). Préfixe m3-. */
+
+/* Liste : le numéro de commande se lit comme un lien, la flèche reste visible au repos */
+.m3-idlink { color: var(--df-accent); font-weight: 600; text-decoration: none; }
+.m3-idlink:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+.m3-list .df-table__go { opacity: 0.45; transform: none; }
+.m3-sort { display: inline-flex; align-items: center; gap: 0.375em; font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.m3-sort:hover, .m3-sort[aria-pressed="true"] { color: var(--df-text); }
+
+/* Filtres : un seul bouton, un panneau, des pastilles retirables */
+.m3-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(14em, 1fr)); gap: 1em; padding: 1.25em; }
+.m3-chip { display: inline-flex; align-items: center; gap: 0.5em; padding: 0.375em 0.5em 0.375em 0.75em; border-radius: 2em; font-size: 0.8125em; font-weight: 600; background: var(--df-white); border: 1px solid var(--df-line-strong); }
+.m3-chip button { display: inline-grid; place-items: center; width: 1.25em; height: 1.25em; border-radius: 50%; border: 0; background: var(--df-n200); color: var(--df-text); cursor: pointer; }
+.m3-badge { font-family: var(--font-df-mono), monospace; font-size: 0.75em; padding: 0.15em 0.5em; border-radius: 0.375em; background: var(--df-accent); color: var(--df-white); }
+
+/* Pagination : les boutons gardent leur libellé même désactivés */
+.m3-pager { display: flex; align-items: center; justify-content: space-between; gap: 1em; padding: 1em 1.5em; border-top: 1px solid var(--df-line); }
+
+/* Fiche : cycle de vie, paires clé / valeur, onglets */
+.m3-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5em; }
+.m3-step { display: flex; flex-direction: column; gap: 0.625em; }
+.m3-step__bar { height: 0.375em; border-radius: 999px; background: var(--df-line); }
+.m3-step.is--done .m3-step__bar { background: var(--df-ink); }
+.m3-step.is--current .m3-step__bar { background: var(--c, var(--df-accent)); }
+.m3-step__label { font-family: var(--font-df-mono), monospace; font-size: 0.6875em; letter-spacing: 0.05em; text-transform: uppercase; color: var(--df-muted); }
+.m3-step.is--done .m3-step__label, .m3-step.is--current .m3-step__label { color: var(--df-text); }
+.m3-kv { display: grid; grid-template-columns: minmax(8em, max-content) 1fr; gap: 0.875em 1.5em; font-size: 0.9375em; margin: 0; }
+.m3-kv dt { font-family: var(--font-df-mono), monospace; font-size: 0.75em; letter-spacing: 0.04em; text-transform: uppercase; color: var(--df-muted); padding-top: 0.2em; }
+.m3-kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.m3-tabs { display: flex; gap: 0.25em; border-bottom: 1px solid var(--df-line); overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.m3-tab { scroll-snap-align: start; white-space: nowrap; padding: 0.875em 1.25em; font: inherit; font-size: 0.9375em; font-weight: 600; color: var(--df-muted); background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; cursor: pointer; }
+.m3-tab[aria-selected="true"] { color: var(--df-text); border-bottom-color: var(--df-accent); }
+.m3-tab:focus-visible { outline: 2px solid var(--df-accent); outline-offset: -2px; }
+.m3-timeline { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.m3-timeline li { display: grid; grid-template-columns: 1.25em 1fr; gap: 1em; padding: 1em 0; border-bottom: 1px solid var(--df-line); }
+.m3-timeline li:last-child { border-bottom: 0; }
+.m3-dot { width: 0.75em; height: 0.75em; margin-top: 0.35em; border-radius: 50%; background: var(--c, var(--df-n500)); }
+.m3-select { appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--df-muted) 50%), linear-gradient(135deg, var(--df-muted) 50%, transparent 50%); background-position: calc(100% - 1.25em) 50%, calc(100% - 0.9em) 50%; background-size: 0.35em 0.35em; background-repeat: no-repeat; padding-right: 2.5em; }
+.m3-itemrow { display: grid; grid-template-columns: 1.3fr 1.5fr 0.6fr 0.8fr 0.8fr auto; gap: 0.5em; align-items: end; }
+@media (max-width: 767px) { .m3-itemrow { grid-template-columns: 1fr 1fr; } }
+
+/* Call center : numéro à appeler, file d'attente (lignes de type « inbox », pas un tableau) */
+.m3-phone { display: inline-flex; align-items: center; gap: 0.625em; width: fit-content; padding: 0.5em 0.875em; border-radius: 0.75em; background: var(--df-n200); color: var(--df-text); text-decoration: none; font-family: var(--font-df-mono), monospace; font-size: 1.5em; font-weight: 500; transition: background-color 0.3s var(--df-ease), color 0.3s var(--df-ease); }
+.m3-phone:hover { background: var(--df-accent-soft); color: var(--df-accent); }
+.m3-phone:focus-visible { outline: 2px solid var(--df-accent); outline-offset: 3px; }
+.m3-inbox { list-style: none; margin: 0; padding: 0; }
+.m3-inbox li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 1.25em; padding: 1em 1.5em; border-bottom: 1px solid var(--df-line); }
+.m3-inbox li:last-child { border-bottom: 0; }
+.m3-inbox li.is--current { background: var(--df-accent-soft); box-shadow: inset 3px 0 0 var(--df-accent); }
+.m3-inbox__title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 767px) {
+  .m3-inbox li { grid-template-columns: minmax(0, 1fr) auto; }
+  .m3-inbox li > .m3-inbox__meta { display: none; }
+}
