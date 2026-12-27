@@ -8,12 +8,12 @@ import com.esprit.microservice.order.event.OrderConfirmedEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.AmqpException;
+import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import java.time.Instant;
 
 @Service
 public class OrderEventProducer {
@@ -27,36 +27,47 @@ public class OrderEventProducer {
     }
 
     public void publishOrderConfirmed(Order order) {
-        // Spec : un seul productId ; on prend celui du premier article
-        String productId = order.getItems().isEmpty() ? null : order.getItems().get(0).getProductId();
-        OrderConfirmedEvent event = new OrderConfirmedEvent(OrderConfirmedEvent.NAME, order.getId(),
-                order.getMerchantId(), productId, order.getTotalAmount(), Instant.now());
-        sendAfterCommit(RabbitMQConfig.ORDER_CONFIRMED_KEY, event);
+        OrderItem first = order.getItems().isEmpty() ? null : order.getItems().get(0);
+        OrderConfirmedEvent event = OrderConfirmedEvent.of(String.valueOf(order.getId()), order.getMerchantId(),
+                first == null ? null : first.getProductId(), first == null ? null : first.getVariantSku(),
+                order.getTotalAmount());
+        sendAfterCommit(RabbitMQConfig.ORDER_CONFIRMED_KEY, event.eventId(), event.event(), event);
     }
 
     public void publishOrderCancelled(Order order) {
-        OrderCancelledEvent event = new OrderCancelledEvent(OrderCancelledEvent.NAME, order.getId(),
-                order.getMerchantId(), order.getNotes(), Instant.now());
-        sendAfterCommit(RabbitMQConfig.ORDER_CANCELLED_KEY, event);
+        OrderItem first = order.getItems().isEmpty() ? null : order.getItems().get(0);
+        OrderCancelledEvent event = OrderCancelledEvent.of(String.valueOf(order.getId()), order.getMerchantId(),
+                first == null ? null : first.getProductId(), first == null ? null : first.getVariantSku(),
+                order.getNotes());
+        sendAfterCommit(RabbitMQConfig.ORDER_CANCELLED_KEY, event.eventId(), event.event(), event);
     }
 
     // On publie APRES le commit MySQL : on n'annonce jamais une confirmation qui serait annulee en base
-    private void sendAfterCommit(String routingKey, Object event) {
+    private void sendAfterCommit(String routingKey, String eventId, String eventName, Object event) {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    send(routingKey, event);
+                    send(routingKey, eventId, eventName, event);
                 }
             });
         } else {
-            send(routingKey, event);
+            send(routingKey, eventId, eventName, event);
         }
     }
 
-    private void send(String routingKey, Object event) {
+    private void send(String routingKey, String eventId, String eventName, Object event) {
         try {
-            rabbitTemplate.convertAndSend(RabbitMQConfig.EXCHANGE, routingKey, event);
+            rabbitTemplate.convertAndSend(RabbitMQConfig.EXCHANGE, routingKey, event, message -> {
+                // Memes proprietes que les messages de M1 et M2
+                MessageProperties props = message.getMessageProperties();
+                props.setMessageId(eventId);
+                props.setType(eventName);
+                props.setAppId("commandes-service");
+                props.setHeader("x-source", OrderConfirmedEvent.SOURCE);
+                props.getHeaders().remove("__TypeId__");   // nom de classe Java de M3 : inutile aux autres
+                return message;
+            });
             log.info("Evenement publie sur {} (cle {}) : {}", RabbitMQConfig.EXCHANGE, routingKey, event);
         } catch (AmqpException e) {
             // La commande est deja enregistree : on ne fait pas echouer la requete REST

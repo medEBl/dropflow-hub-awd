@@ -27,20 +27,24 @@ import java.util.List;
 @RequestMapping("/mock/commandes-service/api/orders")
 public class MockCommandesController {
 
-    static final List<OrderView.Line> LINES = List.of(
-            new OrderView.Line("prd_tshirt_m", 2),
-            new OrderView.Line("prd_tshirt_l", 1),
-            new OrderView.Line("prd_shoes_42", 1));
+    static final List<OrderView.Item> ITEMS = List.of(
+            new OrderView.Item("prd_tshirt_m", "TSHIRT-M", 2),
+            new OrderView.Item("prd_tshirt_l", "TSHIRT-L", 1),
+            new OrderView.Item("prd_shoes_42", "SHOES-42", 1));
 
     @GetMapping("/{orderId}")
     public ResponseEntity<OrderView> order(@PathVariable String orderId) {
         if (orderId.startsWith("ord_missing")) {
             return ResponseEntity.notFound().build();
         }
+        if (orderId.startsWith("ord_badid")) {
+            return ResponseEntity.badRequest().build(); // what the real M3 answers for a non-numeric id
+        }
         if (orderId.startsWith("ord_down")) {
             return ResponseEntity.status(503).build();
         }
-        String status = orderId.startsWith("ord_shipped") ? "SHIPPED" : "DELIVERED";
-        return ResponseEntity.ok(new OrderView(orderId, status, LINES));
+        // Same statuses as the real M3: CONFIRMED = not delivered yet, CLOSED = delivered
+        String status = orderId.startsWith("ord_shipped") ? "CONFIRMED" : "CLOSED";
+        return ResponseEntity.ok(new OrderView(orderId, status, ITEMS));
     }
 }

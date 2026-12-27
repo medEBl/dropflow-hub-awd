@@ -6,7 +6,7 @@
   },
   "response": {
     "status": 409,
-    "headers": { "Content-Type": "application/json" },
-    "jsonBody": { "message": "Stock insuffisant" }
+    "headers": { "Content-Type": "application/problem+json" },
+    "jsonBody": { "title": "Conflit", "status": 409, "detail": "Stock insuffisant", "code": "INSUFFICIENT_STOCK" }
   }
 }

@@ -231,21 +231,98 @@ export default async function DashboardPage() {
               </div>
             </div>
 
-            {/* Carte Fournisseur & Stock */}
-            <div className="p-5 rounded-2xl bg-slate-800/80 border border-slate-700/70 flex flex-col justify-between">
+            {/* Carte SAV : M6 — Échanges */}
+            <div className="p-5 rounded-2xl bg-slate-800/80 border border-slate-700/70 hover:border-brand-500/50 transition flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between mb-3">
+                  <span className="px-2 py-0.5 text-[11px] font-semibold rounded bg-brand-500/20 text-brand-300 border border-brand-500/30">
+                    AGENT / LOGISTICS / ADMIN
+                  </span>
+                </div>
+                <h3 className="text-base font-bold text-white">Échanges & Service après-vente</h3>
+                <p className="text-xs text-slate-400 mt-1">
+                  Demandes d&apos;échange après livraison : vérification de la commande, inspection du retour, décision.
+                </p>
+              </div>
+              <div className="mt-4 pt-4 border-t border-slate-700/50">
+                <Link
+                  href="/exchanges"
+                  className="inline-flex items-center justify-between w-full px-3 py-2 rounded-xl text-xs font-medium bg-brand-600 hover:bg-brand-500 text-white shadow-md shadow-brand-600/20 transition"
+                >
+                  <span>Ouvrir les échanges (M6)</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+              </div>
+            </div>
+
+            {/* Carte Support & Journal : M7 */}
+            <div className="p-5 rounded-2xl bg-slate-800/80 border border-slate-700/70 hover:border-brand-500/50 transition flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between mb-3">
+                  <span className="px-2 py-0.5 text-[11px] font-semibold rounded bg-brand-500/20 text-brand-300 border border-brand-500/30">
+                    MERCHANT / SUPPORT / ADMIN
+                  </span>
+                </div>
+                <h3 className="text-base font-bold text-white">Conseil marketing & Journal</h3>
+                <p className="text-xs text-slate-400 mt-1">
+                  Les marchands demandent conseil sur leurs publicités, le support répond. L&apos;administrateur suit tous les événements de la plateforme.
+                </p>
+              </div>
+              <div className="mt-4 pt-4 border-t border-slate-700/50">
+                <Link
+                  href="/support"
+                  className="inline-flex items-center justify-between w-full px-3 py-2 rounded-xl text-xs font-medium bg-brand-600 hover:bg-brand-500 text-white shadow-md shadow-brand-600/20 transition"
+                >
+                  <span>Ouvrir le support (M7)</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+              </div>
+            </div>
+
+            {/* Carte Produits & Stock : M1 — Product & Stock Service */}
+            <div className="p-5 rounded-2xl bg-slate-800/80 border border-slate-700/70 hover:border-brand-500/50 transition flex flex-col justify-between">
               <div>
                 <div className="flex items-center justify-between mb-3">
                   <span className="px-2 py-0.5 text-[11px] font-semibold rounded bg-teal-500/20 text-teal-300 border border-teal-500/30">
-                    FOURNISSEUR / ADMIN
+                    SUPPLIER / MERCHANT / ADMIN
                   </span>
                 </div>
-                <h3 className="text-base font-bold text-white">Inventaire & Approvisionnements</h3>
+                <h3 className="text-base font-bold text-white">Produits & Stock</h3>
                 <p className="text-xs text-slate-400 mt-1">
-                  Réservation des stocks, réapprovisionnement et alertes automatiques de rupture.
+                  Catalogue fournisseurs avec prix de gros, stock par variante, réservation pour les marchands et alertes de stock bas.
                 </p>
               </div>
-              <div className="mt-4 pt-4 border-t border-slate-700/50 text-xs text-slate-500 flex items-center gap-1.5">
-                <span>Microservice : Inventory Service (Port 8084)</span>
+              <div className="mt-4 pt-4 border-t border-slate-700/50">
+                <Link
+                  href="/products"
+                  className="inline-flex items-center justify-between w-full px-3 py-2 rounded-xl text-xs font-medium bg-brand-600 hover:bg-brand-500 text-white shadow-md shadow-brand-600/20 transition"
+                >
+                  <span>Ouvrir le catalogue (M1)</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+              </div>
+            </div>
+            {/* Carte Commandes : M3 — Commandes & Call center */}
+            <div className="p-5 rounded-2xl bg-slate-800/80 border border-slate-700/70 hover:border-brand-500/50 transition flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between mb-3">
+                  <span className="px-2 py-0.5 text-[11px] font-semibold rounded bg-sky-500/20 text-sky-300 border border-sky-500/30">
+                    AGENT / LOGISTICS / MERCHANT / ADMIN
+                  </span>
+                </div>
+                <h3 className="text-base font-bold text-white">Commandes & Call center</h3>
+                <p className="text-xs text-slate-400 mt-1">
+                  Commandes importées ou saisies, appel du client pour confirmer, déduction du stock chez M1, clôture après livraison.
+                </p>
+              </div>
+              <div className="mt-4 pt-4 border-t border-slate-700/50">
+                <Link
+                  href="/orders"
+                  className="inline-flex items-center justify-between w-full px-3 py-2 rounded-xl text-xs font-medium bg-brand-600 hover:bg-brand-500 text-white shadow-md shadow-brand-600/20 transition"
+                >
+                  <span>Ouvrir les commandes (M3)</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
               </div>
             </div>
           </div>

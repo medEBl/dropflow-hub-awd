@@ -36,6 +36,7 @@ class InspectionRequestValidationTest {
         var dto = new InspectionRequest(" ", null, null, null);
         assertThat(validator.validate(dto))
                 .extracting(v -> v.getPropertyPath().toString())
-                .containsExactlyInAnyOrder("inspectorAgentId", "itemCondition", "restockEligible");
+                // inspectorAgentId is no longer checked here: it comes from the token (S8), see CurrentUser
+                .containsExactlyInAnyOrder("itemCondition", "restockEligible");
     }
 }

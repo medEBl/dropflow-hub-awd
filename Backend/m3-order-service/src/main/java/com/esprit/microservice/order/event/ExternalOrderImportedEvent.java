@@ -3,24 +3,45 @@ package com.esprit.microservice.order.event;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
 
-// Message publie par M2 quand une commande externe (Shopify...) est importee.
-// Champs de la spec : event, merchantId, productId, clientName, clientPhone, codAmount.
-// Champs ajoutes (a valider avec M2, facultatifs) : externalId, source, quantity, clientAddress, clientCity.
+// Message publie par M2 quand une commande Shopify / WooCommerce est importee (file m3.orders.imported).
+// Format exact de M2 : M2Events.ExternalOrderImported (Documentation/contracts/m2-integration-service.md).
+// merchantId n'est pas encore envoye par M2 (demande en cours) : en attendant, M3 utilise shopId.
 // Les champs inconnus sont ignores : M2 peut en ajouter sans casser M3.
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record ExternalOrderImportedEvent(
+        String eventId,
         String event,
-        String externalId,
-        String source,
-        String merchantId,
-        String productId,
-        Integer quantity,
-        String clientName,
-        String clientPhone,
-        String clientAddress,
-        String clientCity,
-        BigDecimal codAmount) {
+        String source,                // "M2"
+        String importedOrderId,
+        String shopId,
+        String merchantId,            // facultatif tant que M2 ne l'envoie pas
+        String platform,              // SHOPIFY, WOOCOMMERCE...
+        String externalOrderId,       // id de la commande sur la plateforme (cle anti-doublon avec platform)
+        String customerName,
+        String customerPhone,
+        String customerEmail,
+        String shippingAddress,
+        String shippingCity,
+        String currency,
+        BigDecimal totalAmount,
+        Boolean cashOnDelivery,
+        List<Line> lines,
+        Instant timestamp,
+        String correlationId) {
 
     public static final String NAME = "EXTERNAL_ORDER_IMPORTED";
+
+    // Une ligne de la commande : M2 a deja verifie chez M1 que le SKU existe (productId = produit de M1)
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Line(String sku, String productId, String supplierId, String title,
+                       Integer quantity, BigDecimal unitPrice) {
+    }
+
+    // Le marchand de la commande : merchantId si M2 l'envoie, sinon la boutique (shopId)
+    public String merchant() {
+        return merchantId != null && !merchantId.isBlank() ? merchantId : shopId;
+    }
 }

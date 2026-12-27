@@ -22,6 +22,13 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Order> findFirstByStatusInAndAssignedAgentIdIsNullOrderByCreatedAtAsc(Collection<OrderStatus> statuses);
 
+    // Une commande, verrouillee jusqu'a la fin de la transaction ("SELECT ... FOR UPDATE").
+    // Utilise avant de changer son statut : si deux agents cliquent en meme temps, le second attend,
+    // puis voit le nouveau statut (409) au lieu de rappeler M1 une deuxieme fois.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select o from Order o where o.id = :id")
+    Optional<Order> findByIdForUpdate(@Param("id") Long id);
+
     // Liste avec filtres facultatifs (null = pas de filtre)
     @Query("select o from Order o "
             + "where (:status is null or o.status = :status) "

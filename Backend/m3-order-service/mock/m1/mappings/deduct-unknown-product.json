@@ -6,7 +6,7 @@
   },
   "response": {
     "status": 404,
-    "headers": { "Content-Type": "application/json" },
-    "jsonBody": { "message": "Produit introuvable" }
+    "headers": { "Content-Type": "application/problem+json" },
+    "jsonBody": { "title": "Introuvable", "status": 404, "detail": "Produit introuvable : prd_missing", "code": "PRODUCT_NOT_FOUND" }
   }
 }

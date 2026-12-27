@@ -19,7 +19,7 @@ public class OrderMapper {
     }
 
     public static OrderItem toEntity(OrderItemRequest request) {
-        return new OrderItem(request.productId(), request.quantity(),
+        return new OrderItem(request.productId(), request.variantSku(), request.quantity(),
                 request.supplierPrice(), request.sellingPrice());
     }
 
@@ -55,7 +55,7 @@ public class OrderMapper {
     }
 
     public static OrderItemResponse toResponse(OrderItem i) {
-        return new OrderItemResponse(i.getId(), i.getProductId(), i.getQuantity(),
+        return new OrderItemResponse(i.getId(), i.getProductId(), i.getVariantSku(), i.getQuantity(),
                 i.getSupplierPrice(), i.getSellingPrice());
     }
 

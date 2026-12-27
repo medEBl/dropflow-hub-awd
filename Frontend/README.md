@@ -69,15 +69,15 @@ Pour le rapport de validation et la documentation projet, voici les captures rec
 
 Chaque utilisateur est initialisé avec un mot de passe dev non temporaire et le rôle correspondant inclus dans `realm_access.roles` :
 
-| Rôle | Email / Identifiant | Mot de passe | Périmètre fonctionnel |
+| Rôle | Identifiant | Mot de passe | Périmètre fonctionnel |
 | :--- | :--- | :--- | :--- |
-| **`ADMIN`** | `admin@dropflow.com` | `admin123` | Accès complet, supervision microservices, `/admin` |
-| **`ECOMMERCANT`** | `ecom@dropflow.com` | `ecom123` | Gestion des ventes, catalogue, commandes |
-| **`FOURNISSEUR`** | `fournisseur@dropflow.com` | `fournisseur123` | Gestion des stocks, approvisionnements |
-| **`AGENT_CONFIRMATION`** | `confirmation@dropflow.com` | `confirm123` | Validation téléphonique et contrôle des commandes |
-| **`AGENT_LOGISTIQUE`** | `logistique@dropflow.com` | `logistics123` | Préparation colis, expéditions entrepôt |
-| **`AGENT_FINANCIER`** | `financier@dropflow.com` | `finance123` | Suivi des règlements et facturation |
-| **`AGENT_SUPPORT`** | `support@dropflow.com` | `support123` | Gestion des tickets, litiges et réclamations |
+| **`ADMIN`** | `admin1` | `admin1` | Accès complet, `/admin`, approbation des échanges |
+| **`AGENT`** | `agent1` | `agent1` | Saisie et confirmation des commandes, demandes d'échange |
+| **`LOGISTICS`** | `logistic1` | `logistic1` | Clôture des commandes livrées, inspection des retours |
+| **`SUPPORT`** | `support1` | `support1` | Suivi des commandes et des demandes d'échange |
+| **`MERCHANT`** | `merchant1` | `merchant1` | Produits, boutiques, commandes et échanges de `mrc_007` |
+| **`MERCHANT`** | `merchant2` | `merchant2` | Même périmètre pour `mrc_008` |
+| **`SUPPLIER`** | `supplier1` | `supplier1` | Catalogue et stock du fournisseur `sup_001` |
 
 ---
 
@@ -240,3 +240,87 @@ AUTH_SECRET=dev-only-secret-0123456789abcdef AUTH_DISABLED=true GATEWAY_URL=http
 ```
 
 `AUTH_DISABLED=true` ne doit jamais être utilisé hors d'un poste de développement.
+
+---
+
+## Espace M6 — Échanges & SAV (`/exchanges`)
+
+Écrans de l'echanges-service (M6) : liste des demandes avec compteurs par statut, création d'une demande, fiche d'une
+demande avec son cycle de vie (demande → inspection → décision) et **l'action permise au rôle connecté** :
+
+| Rôle (realm `dropflow`) | Ce qu'il voit / fait |
+| :--- | :--- |
+| `AGENT`, `SUPPORT`, `MERCHANT` | ouvrir une demande, l'annuler avant inspection (un marchand ne voit que ses demandes) |
+| `LOGISTICS` | inspecter le retour (état de l'article, remise en stock si intact) |
+| `ADMIN` | tout, dont approuver / refuser |
+
+La route `app/api/m6/[...path]` relaie `/api/exchanges/**` vers la Gateway en ajoutant le jeton Keycloak, ou vers M6 en
+direct avec `M6_API_URL=http://localhost:8086` (démonstration sans Eureka ni Gateway).
+
+Démonstration locale (Keycloak de l'équipe, M6 lancé sur 8086) :
+
+```bash
+# à la racine du dépôt : RabbitMQ + Keycloak (client dropflow-web, utilisateurs admin1, agent1, logistic1, merchant1…)
+docker compose --profile infra up -d
+cd Frontend
+npm install
+npm run dev          # .env.local : variables de .env.example + M6_API_URL=http://localhost:8086
+# http://localhost:3000/exchanges  — se connecter avec agent1 / agent1, logistic1 / logistic1, admin1 / admin1
+```
+
+Contrat de l'API : `Documentation/contracts/m6.md`.
+
+---
+
+## Espace M7 — Conseil marketing (`/support`) & Journal des événements (`/events`)
+
+Écrans du support-service (M7) : les marchands demandent conseil sur une publicité, le support répond ; l'administrateur
+voit tous les événements que M1 à M6 publient sur RabbitMQ, avec un compteur par microservice et l'histoire d'une commande.
+
+| Rôle (realm `dropflow`) | Ce qu'il voit / fait |
+| :--- | :--- |
+| `MERCHANT` | ouvrir un ticket, lire les réponses, le fermer (uniquement **ses** tickets) |
+| `SUPPORT` | voir tous les tickets, répondre, fermer |
+| `ADMIN` | tout, dont le journal `/events` |
+
+La route `app/api/m7/[...path]` relaie `/api/support/**` et `/api/events/**` vers la Gateway en ajoutant le jeton Keycloak,
+ou vers M7 en direct avec `M7_API_URL=http://localhost:8087`. Fichiers : `lib/m7.ts`, `app/support/**`, `app/events/**`,
+`components/m7/**`. Contrat de l'API : `Documentation/contracts/m7.md`.
+
+## Espace M1 — Produits & Stock (`/products`)
+
+Écrans du m1-product-service (M1) : catalogue fournisseurs avec prix de gros, stock par variante (SKU), réservation de
+stock pour les marchands et journal des mouvements. Chaque écran n'affiche que ce que **le rôle connecté** a le droit de
+faire, comme le fait l'API (la sécurité reste côté M1, jamais désactivée) :
+
+| Rôle (realm `dropflow`) | Ce qu'il voit / fait |
+| :--- | :--- |
+| `SUPPLIER` | publier un produit (brouillon ou actif), modifier, archiver, ajouter / modifier une variante, réapprovisionner, corriger l'inventaire, voir le stock physique et réservé et le journal des mouvements — sur **ses** produits |
+| `MERCHANT` | parcourir les produits actifs (stock disponible uniquement), réserver du stock, consulter et annuler **ses** réservations |
+| `ADMIN` | tout, sur tous les produits |
+
+Chaque produit peut porter une **image** : un lien `http(s)` facultatif (`imageUrl`, 2000 caractères au plus) que le fournisseur
+saisit à la publication ou à la modification (aperçu immédiat ; champ vidé = image retirée). M1 ne stocke aucun fichier. La
+miniature s'affiche dans le catalogue et la photo sur la fiche ; sans lien, ou si l'image ne charge pas, une pastille neutre la remplace.
+
+Les autres rôles sont renvoyés vers la page « Accès refusé » (RBAC dans `middleware.ts`). La déduction de stock
+(`/deduct`) est réservée à M3 (rôle `SERVICE`) : elle n'a volontairement pas d'écran.
+
+Fichiers : `lib/m1.ts` (client typé), `app/api/m1/[...path]/route.ts` (relais qui ajoute le jeton Keycloak, limité à
+`/api/products/**`), `app/products/**` (pages), `components/m1/**` (catalogue, fiche produit, boîtes de dialogue).
+Le relais vise la Gateway (`/api/products/**` → `produits-service`) ou M1 en direct avec `M1_API_URL=http://localhost:8081`.
+Contrairement à M2 et M6, M1 n'a **pas** de mode `AUTH_DISABLED` : son API exige toujours un jeton Keycloak.
+
+Démonstration locale (Keycloak de l'équipe, M1 lancé sur 8081) :
+
+```bash
+# à la racine du dépôt : RabbitMQ + Keycloak + MongoDB de M1
+docker compose --profile infra up -d
+# M1 : voir Backend/m1-product-service/README.md (KEYCLOAK_ISSUER=http://localhost:8180/realms/dropflow)
+cd Frontend
+npm install
+npm run dev          # .env.local : variables de .env.example + M1_API_URL=http://localhost:8081
+# http://localhost:3000/products  — se connecter avec supplier1 / supplier1, merchant1 / merchant1, admin1 / admin1
+```
+
+Contrat de l'API : `Documentation/contracts/m1-product-stock/`.

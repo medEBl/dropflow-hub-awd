@@ -16,12 +16,15 @@ import com.dropflow.echangesservice.exception.DuplicateExchangeException;
 import com.dropflow.echangesservice.exception.ExchangeNotFoundException;
 import com.dropflow.echangesservice.exception.InvalidStateTransitionException;
 import com.dropflow.echangesservice.exception.OrderNotEligibleException;
+import com.dropflow.echangesservice.exception.ReplacementSizeRequiredException;
 import com.dropflow.echangesservice.exception.ReplacementUnavailableException;
 import com.dropflow.echangesservice.event.ExchangeApprovedEvent;
 import com.dropflow.echangesservice.event.ExchangeLoggedEvent;
+import com.dropflow.echangesservice.integration.OrderAnswer;
 import com.dropflow.echangesservice.integration.OrderCheck;
 import com.dropflow.echangesservice.integration.OrderVerifier;
 import com.dropflow.echangesservice.integration.StockChecker;
+import com.dropflow.echangesservice.integration.StockMover;
 import com.dropflow.echangesservice.mapper.ExchangeMapper;
 import com.dropflow.echangesservice.repository.ExchangeRequestRepository;
 import lombok.RequiredArgsConstructor;
@@ -55,6 +58,7 @@ public class ExchangeServiceImpl implements ExchangeService {
     private final Clock clock;
     private final OrderVerifier orderVerifier;
     private final StockChecker stockChecker;
+    private final StockMover stockMover;
     private final ApplicationEventPublisher events;
 
     @Override
@@ -68,10 +72,7 @@ public class ExchangeServiceImpl implements ExchangeService {
 
         // M3 check. If commandes-service is down the fallback answers UNAVAILABLE: the request is still
         // accepted, but stays UNVERIFIED and is checked again on approval.
-        OrderCheck check = orderVerifier.check(exchange.getOrderId(), exchange.getProductId(), exchange.getQuantity());
-        if (check.isRejection()) {
-            throw new OrderNotEligibleException(exchange.getOrderId(), exchange.getProductId(), check, HttpStatus.BAD_REQUEST);
-        }
+        OrderCheck check = askM3(exchange, HttpStatus.BAD_REQUEST);
         exchange.setStatus(ExchangeStatus.PENDING_VERIFICATION);
         exchange.setOrderVerification(check == OrderCheck.VERIFIED ? OrderVerification.VERIFIED : OrderVerification.UNVERIFIED);
 
@@ -114,11 +115,15 @@ public class ExchangeServiceImpl implements ExchangeService {
         ExchangeRequest exchange = load(id);
         requireTransition(exchange, ExchangeStatus.APPROVED);
         verifyOrderBeforeApproval(exchange);
-        requireReplacementInStock(exchange);
+        ProductAvailability replacement = requireReplacementInStock(exchange);
+        exchange.setReplacementSku(replacement.sku());
         transition(exchange, ExchangeStatus.APPROVED);
         decide(exchange, request.decidedBy(), request.comment());
         exchangeRepository.saveAndFlush(exchange);
-        // M4 ships the replacement; M1 deducts it and restocks the returned unit if eligible. M7 logs it.
+        // After the flush: if two admins decide at once, only the one who got the row moves the stock.
+        // Any failure below rolls the approval back, and the request stays INSPECTED.
+        moveStock(exchange, replacement);
+        // M4 ships the replacement, M7 logs it.
         events.publishEvent(ExchangeApprovedEvent.of(exchange, exchange.getDecidedAt()));
         events.publishEvent(ExchangeLoggedEvent.of(exchange, request.decidedBy(), request.comment(), exchange.getDecidedAt()));
         log.info("Exchange {} approved by {}", id, request.decidedBy());
@@ -152,30 +157,79 @@ public class ExchangeServiceImpl implements ExchangeService {
                 .orElseThrow(() -> new ExchangeNotFoundException(id));
     }
 
-    /** A request created while M3 was down must be verified before anything is shipped. */
+    /** Checks the order with M3 and notes which size is returned. A definite "no" is thrown with the given status. */
+    private OrderCheck askM3(ExchangeRequest exchange, HttpStatus refusal) {
+        OrderAnswer answer = orderVerifier.check(exchange.getOrderId(), exchange.getProductId(),
+                exchange.getReturnedSku(), exchange.getQuantity());
+        if (answer.check().isRejection()) {
+            throw new OrderNotEligibleException(exchange.getOrderId(), exchange.getProductId(), answer.check(), refusal);
+        }
+        if (answer.check() == OrderCheck.VERIFIED) {
+            exchange.setReturnedSku(answer.returnedSku());
+        }
+        return answer.check();
+    }
+
+    /**
+     * A request created while M3 was down must be verified before anything is shipped; so must one created before
+     * M6 stored the returned size, otherwise M1's stock could not be updated.
+     */
     private void verifyOrderBeforeApproval(ExchangeRequest exchange) {
-        if (exchange.getOrderVerification() == OrderVerification.VERIFIED) {
+        if (exchange.getOrderVerification() == OrderVerification.VERIFIED && exchange.getReturnedSku() != null) {
             return;
         }
-        OrderCheck check = orderVerifier.check(exchange.getOrderId(), exchange.getProductId(), exchange.getQuantity());
+        OrderCheck check = askM3(exchange, HttpStatus.CONFLICT);
         if (check == OrderCheck.UNAVAILABLE) {
             throw new DependencyUnavailableException(OrderVerifier.BREAKER,
                     "Order " + exchange.getOrderId() + " could not be verified: commandes-service is unavailable, retry later");
         }
-        if (check.isRejection()) {
-            throw new OrderNotEligibleException(exchange.getOrderId(), exchange.getProductId(), check, HttpStatus.CONFLICT);
-        }
         exchange.setOrderVerification(OrderVerification.VERIFIED);
     }
 
-    private void requireReplacementInStock(ExchangeRequest exchange) {
-        String productId = exchange.getReplacementProductId();
-        ProductAvailability availability = stockChecker.availability(productId, exchange.getQuantity())
-                .orElseThrow(() -> new DependencyUnavailableException(StockChecker.BREAKER,
-                        "Stock of " + productId + " could not be checked: produits-service is unavailable, retry later"));
+    private ProductAvailability requireReplacementInStock(ExchangeRequest exchange) {
+        String replacement = exchange.getReplacementProductId();
+        // "The same product" means the same size too
+        String wanted = replacement.equals(exchange.getProductId()) ? exchange.getReturnedSku() : replacement;
+        ProductAvailability availability = stockChecker.availability(wanted, exchange.getQuantity())
+                .orElseThrow(() -> m1Unavailable("Stock of " + wanted + " could not be checked"));
         if (!availability.available()) {
-            throw new ReplacementUnavailableException(productId, exchange.getQuantity(), availability.stock());
+            throw new ReplacementUnavailableException(wanted, exchange.getQuantity(), availability.stock());
         }
+        if (availability.sku() == null) {
+            throw new ReplacementSizeRequiredException(wanted);
+        }
+        return availability;
+    }
+
+    /**
+     * Takes the replacement out of M1's stock, then puts the returned item back if the inspection allows it.
+     * If the second call fails, approving again is safe: M1 recognises the reference and does not deduct twice.
+     */
+    private void moveStock(ExchangeRequest exchange, ProductAvailability replacement) {
+        String reference = stockReference(exchange);
+        int quantity = exchange.getQuantity();
+
+        switch (stockMover.deduct(replacement.productId(), replacement.sku(), quantity, reference)) {
+            case DONE -> { }
+            case INSUFFICIENT_STOCK -> // sold between the check and now
+                    throw new ReplacementUnavailableException(replacement.sku(), quantity,
+                            stockChecker.availability(replacement.sku(), quantity).map(ProductAvailability::stock).orElse(0));
+            case UNAVAILABLE -> throw m1Unavailable("Replacement " + replacement.sku() + " could not be taken out of stock");
+        }
+        if (exchange.getInspection().isRestockable()
+                && stockMover.restock(exchange.getProductId(), exchange.getReturnedSku(), quantity, reference) != StockMover.Result.DONE) {
+            throw m1Unavailable("Returned item " + exchange.getReturnedSku() + " could not be put back in stock");
+        }
+    }
+
+    /** Same value on every attempt. The creation time keeps it unique if M6's database is recreated and ids restart at 1. */
+    private static String stockReference(ExchangeRequest exchange) {
+        return "exchange-" + exchange.getId() + "-" + exchange.getCreatedAt().getEpochSecond();
+    }
+
+    private static DependencyUnavailableException m1Unavailable(String what) {
+        return new DependencyUnavailableException(StockChecker.BREAKER,
+                what + ": produits-service is unavailable, retry later");
     }
 
     private static void requireTransition(ExchangeRequest exchange, ExchangeStatus target) {

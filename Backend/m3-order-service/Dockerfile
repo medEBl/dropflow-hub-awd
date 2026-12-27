@@ -15,5 +15,8 @@ FROM eclipse-temurin:17-jre
 WORKDIR /app
 COPY --from=build /app/target/*.jar app.jar
 
+# Memoire de la JVM (meme convention que l'equipe) ; modifiable avec -e JAVA_OPTS=...
+ENV JAVA_OPTS="-Xms128m -Xmx256m"
+
 EXPOSE 8083
-ENTRYPOINT ["java", "-jar", "app.jar"]
+ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar app.jar"]

@@ -1,0 +1,45 @@
+# Configuration des TESTS (remplace src/main/resources/application.yml sur le classpath de test) :
+# pas de Config Server ni d'Eureka ; MongoDB et RabbitMQ réels via Testcontainers (propriétés injectées dynamiquement).
+spring:
+  application:
+    name: m1-product-service
+  cloud:
+    config:
+      enabled: false
+    discovery:
+      enabled: false
+  data:
+    mongodb:
+      auto-index-creation: true
+  rabbitmq:
+    publisher-confirm-type: correlated
+    publisher-returns: true
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # jamais contacté : les tests injectent des JWT via SecurityMockMvcRequestPostProcessors.jwt()
+          jwk-set-uri: http://localhost:1/jwks
+
+eureka:
+  client:
+    enabled: false
+
+dropflow:
+  messaging:
+    publish-confirm-timeout: PT10S
+    retry:
+      max-attempts: 3            # 3 tentatives au total avant la DLQ
+      initial-interval: PT0.05S
+      multiplier: 2.0
+      max-interval: PT0.2S
+  m1:
+    reservation:
+      expiry-enabled: true
+      expiry-scan-interval: PT1S  # l'expiration est vérifiée chaque seconde pendant les tests
+      release-heal-after: PT2S
+
+logging:
+  level:
+    root: WARN
+    com.dropwear.m1: INFO

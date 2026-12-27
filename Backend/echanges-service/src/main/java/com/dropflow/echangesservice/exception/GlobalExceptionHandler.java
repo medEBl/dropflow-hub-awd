@@ -81,6 +81,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return pd;
     }
 
+    @ExceptionHandler(ReplacementSizeRequiredException.class)
+    public ProblemDetail handleReplacementSizeRequired(ReplacementSizeRequiredException ex, HttpServletRequest req) {
+        ProblemDetail pd = problem(HttpStatus.CONFLICT, "replacement-size-required", "Replacement size required", ex.getMessage(), req.getRequestURI());
+        pd.setProperty("productId", ex.getProductId());
+        return pd;
+    }
+
     @ExceptionHandler(DependencyUnavailableException.class)
     public ProblemDetail handleDependencyUnavailable(DependencyUnavailableException ex, HttpServletRequest req) {
         ProblemDetail pd = problem(HttpStatus.SERVICE_UNAVAILABLE, "dependency-unavailable", "Dependency unavailable", ex.getMessage(), req.getRequestURI());
@@ -105,6 +112,15 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         log.error("Unexpected error", ex);
         return problem(HttpStatus.INTERNAL_SERVER_ERROR, "internal-error", "Internal server error",
                 "An unexpected error occurred", req.getRequestURI());
+    }
+
+    /** Actor field missing and no token to take it from (security disabled): same shape as a validation error. */
+    @ExceptionHandler(MissingActorException.class)
+    public ProblemDetail handleMissingActor(MissingActorException ex, HttpServletRequest req) {
+        ProblemDetail pd = problem(HttpStatus.BAD_REQUEST, "validation-error", "Validation failed",
+                "The request body contains invalid fields", req.getRequestURI());
+        pd.setProperty("errors", Map.of(ex.getField(), "must not be blank"));
+        return pd;
     }
 
     /** 400 on @Valid body: one entry per invalid field. */

@@ -2,12 +2,25 @@
   "priority": 5,
   "request": {
     "method": "PUT",
-    "urlPathPattern": "/api/products/[^/]+/deduct"
+    "urlPathPattern": "/api/products/[^/]+/deduct",
+    "bodyPatterns": [
+      { "matchesJsonPath": "$.orderId" },
+      { "matchesJsonPath": "$.variantSku" },
+      { "matchesJsonPath": "$[?(@.quantity >= 1)]" }
+    ]
   },
   "response": {
     "status": 200,
     "headers": { "Content-Type": "application/json" },
-    "jsonBody": { "productId": "{{request.pathSegments.[2]}}", "status": "DEDUCTED" },
+    "jsonBody": {
+      "productId": "{{request.pathSegments.[2]}}",
+      "variantSku": "{{jsonPath request.body '$.variantSku'}}",
+      "orderId": "{{jsonPath request.body '$.orderId'}}",
+      "quantity": "{{jsonPath request.body '$.quantity'}}",
+      "source": "SHARED_STOCK",
+      "duplicate": false,
+      "availableStock": 40
+    },
     "transformers": ["response-template"]
   }
 }
