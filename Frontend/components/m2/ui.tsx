@@ -169,12 +169,34 @@ export function PageHeader({
   title,
   description,
   actions,
+  wide = false,
 }: {
   eyebrow?: string;
   title: string;
   description?: React.ReactNode;
   actions?: React.ReactNode;
+  /** Titre sur toute la largeur, description et actions en dessous. */
+  wide?: boolean;
 }) {
+  if (wide) {
+    return (
+      <header className="flex flex-col gap-[1.5em] pt-[1em]">
+        <SplitHeading text={title} className="df-h-xl is--wide" />
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-[1.5em]">
+          {description && (
+            <p data-reveal className="df-p max-w-[40em]">
+              {description}
+            </p>
+          )}
+          {actions && (
+            <div data-reveal className="flex flex-wrap gap-[0.5em] shrink-0">
+              {actions}
+            </div>
+          )}
+        </div>
+      </header>
+    );
+  }
   return (
     <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-[2em] pt-[2em]">
       <div className="min-w-0 max-w-[46em] flex flex-col gap-[1.25em]">

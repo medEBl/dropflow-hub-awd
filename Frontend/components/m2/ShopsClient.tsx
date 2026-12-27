@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, ArrowRight, CheckCircle2, Globe, KeyRound, Plus, Store, X } from "lucide-react";
+import { AlertTriangle, ArrowRight, CheckCircle2, Globe, KeyRound, Plus, Send, Store, X } from "lucide-react";
 import {
   M2Error,
   m2,
+  recallSecret,
   rememberSecret,
   type OrderStatus,
   type Platform,
@@ -35,12 +36,18 @@ import {
 type Counts = Record<OrderStatus, number>;
 const EMPTY: Counts = { RECEIVED: 0, IMPORTED: 0, REJECTED: 0, QUARANTINED: 0 };
 
-const KPI_HINT: Record<OrderStatus, string> = {
-  RECEIVED: "En cours de vérification par M1",
-  IMPORTED: "Publiées sur RabbitMQ pour M3",
-  REJECTED: "SKU inconnu ou stock insuffisant",
-  QUARANTINED: "M1 indisponible, à rejouer",
-};
+/** Montant des commandes importées, dans la devise la plus fréquente (on n'additionne pas des devises différentes). */
+function importedRevenue(orders: ReceivedOrder[]): { amount: number; currency: string } {
+  const byCurrency = new Map<string, { amount: number; n: number }>();
+  orders.forEach((o) => {
+    if (o.status !== "IMPORTED" || o.normalized?.totalAmount == null) return;
+    const key = o.normalized.currency ?? "TND";
+    const entry = byCurrency.get(key) ?? { amount: 0, n: 0 };
+    byCurrency.set(key, { amount: entry.amount + o.normalized.totalAmount, n: entry.n + 1 });
+  });
+  const top = Array.from(byCurrency).sort((a, b) => b[1].n - a[1].n)[0];
+  return top ? { amount: top[1].amount, currency: top[0] } : { amount: 0, currency: "TND" };
+}
 
 function countByStatus(orders: ReceivedOrder[]): Counts {
   const counts = { ...EMPTY };
@@ -93,6 +100,11 @@ export default function ShopsClient() {
   const grandTotal = STATUSES.reduce((s, k) => s + totals[k], 0);
   const successRate = grandTotal === 0 ? 0 : Math.round((totals.IMPORTED / grandTotal) * 100);
 
+  const revenue = useMemo(() => importedRevenue(allOrders), [allOrders]);
+  const activeShops = (shops ?? []).filter((s) => s.active).length;
+  // Le test signe la commande dans le navigateur : il faut une boutique dont cet onglet connaît encore le secret.
+  const testable = (shops ?? []).find((s) => s.active && recallSecret(s.id));
+
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (shops ?? []).filter(
@@ -108,9 +120,9 @@ export default function ShopsClient() {
   };
 
   return (
-    <div ref={root} className="flex flex-col gap-[4em]">
+    <div ref={root} className="flex flex-col gap-[2.5em]">
       <PageHeader
-        eyebrow="Integration Service · M2"
+        wide
         title="Boutiques connectées"
         description="Chaque boutique envoie ses commandes par webhook signé. M2 vérifie la signature, contrôle le stock auprès de M1, puis publie la commande sur RabbitMQ pour la confirmation téléphonique."
         actions={
@@ -121,34 +133,59 @@ export default function ShopsClient() {
         }
       />
 
-      <section className="grid grid-cols-1 lg:grid-cols-4 gap-[0.75em]">
-        <div data-reveal className="df-card is--glow lg:col-span-4 p-[2em] flex flex-col gap-[1.5em]">
-          <div className="flex items-center justify-between gap-[1em]">
-            <span className="df-eyebrow is--aqua">Flux en direct</span>
-            <span className="df-pill is--imported is--live">
-              <span className="df-pill__dot" />
-              {successRate}% importées
-            </span>
-          </div>
+      <section data-reveal className="df-stage" aria-labelledby="flow-title">
+        <div className="df-stage__head">
+          <h2 id="flow-title" className="df-stage__title">
+            <span className="df-stage__live" />
+            Flux des commandes en direct
+          </h2>
+          {testable && (
+            <Link href={`/integrations/shops/${testable.id}?tab=test`} className="df-btn is--stage is--small">
+              <Send className="df-btn__icon" strokeWidth={1.75} />
+              <RollLabel>Envoyer une commande test</RollLabel>
+            </Link>
+          )}
+        </div>
+        <div className="df-stage__body">
           <FlowMap orders={allOrders} counts={totals} />
         </div>
-        {STATUSES.map((status) => (
-          <div key={status} data-reveal className="df-card p-[1.5em] flex flex-col gap-[1.25em]">
-            <div className="flex items-center justify-between">
-              <span className="df-eyebrow">{STATUS_META[status].label}</span>
-              <span className="w-[0.625em] h-[0.625em] rounded-full" style={{ background: STATUS_META[status].color, boxShadow: `0 0 0.75em ${STATUS_META[status].color}` }} />
-            </div>
-            <div className="text-[3.5em] leading-[0.9] tracking-[-0.06em] font-semibold tabular-nums" style={{ color: status === "IMPORTED" ? "var(--df-aqua)" : undefined }}>
-              <CountUp value={totals[status]} />
-            </div>
-            <span className="df-small">{KPI_HINT[status]}</span>
+        <dl className="df-stage__stats">
+          <div className="df-stage__stat">
+            <dt>Commandes reçues</dt>
+            <dd>
+              <CountUp value={grandTotal} />
+            </dd>
           </div>
-        ))}
+          <div className="df-stage__stat">
+            <dt>Montant importé</dt>
+            <dd>
+              {revenue.amount.toLocaleString("fr-FR", { maximumFractionDigits: 0 })}
+              <small>{revenue.currency}</small>
+            </dd>
+          </div>
+          <div className="df-stage__stat">
+            <dt>Taux d&apos;import</dt>
+            <dd>
+              {successRate}
+              <small>%</small>
+            </dd>
+            <span className="df-meter" aria-hidden>
+              <span style={{ width: `${successRate}%` }} />
+            </span>
+          </div>
+          <div className="df-stage__stat">
+            <dt>Boutiques actives</dt>
+            <dd>
+              <CountUp value={activeShops} />
+              <small>sur {shops?.length ?? 0}</small>
+            </dd>
+          </div>
+        </dl>
       </section>
 
       {error && <ErrorBanner message={error} onRetry={load} />}
 
-      <section className="flex flex-col gap-[1.5em]">
+      <section className="flex flex-col gap-[1.5em] pt-[2em]">
         <div data-reveal className="flex flex-col lg:flex-row lg:items-end justify-between gap-[1em] pb-[1.25em] border-b border-[var(--df-line)]">
           <div className="flex items-baseline gap-[0.75em]">
             <h2 className="df-h-l">Vos boutiques</h2>
@@ -211,7 +248,7 @@ export default function ShopsClient() {
               const c = counts[shop.id] ?? EMPTY;
               const total = STATUSES.reduce((s, k) => s + c[k], 0);
               return (
-                <Link key={shop.id} data-reveal href={`/integrations/shops/${shop.id}`} className="df-card is--link p-[1.5em] flex flex-col gap-[1.75em]">
+                <Link key={shop.id} data-reveal href={`/integrations/shops/${shop.id}`} className={`df-card is--link p-[1.5em] flex flex-col gap-[1.5em] ${shop.active ? "" : "is--off"}`}>
                   <div className="flex items-start justify-between gap-[1em]">
                     <ShopAvatar name={shop.name} platform={shop.platform} />
                     <ArrowChip />
@@ -234,8 +271,8 @@ export default function ShopsClient() {
 
                   <div className="flex flex-col gap-[0.75em] mt-auto">
                     <div className="flex items-baseline justify-between">
-                      <span className="df-eyebrow">Commandes</span>
-                      <span className="df-mono text-[0.875em]">{total}</span>
+                      <span className="df-small">Commandes</span>
+                      <span className="font-bold tabular-nums">{total}</span>
                     </div>
                     <StatusBar counts={c} />
                     <div className="grid grid-cols-4 gap-[0.5em]">
@@ -334,7 +371,7 @@ function ConnectDialog({
               <Field label="URL du webhook" value={created.shop.webhookUrl} />
               <Field label={`En-tête de signature (${created.shop.platform === "SHOPIFY" ? "Shopify" : "WooCommerce"})`} value={created.shop.signatureHeader} />
               <Field label="Secret de signature" value={created.webhookSecret} secret />
-              <div className="flex gap-[0.75em] p-[1em] rounded-[0.5em] text-[0.8125em] leading-[1.5]" style={{ background: "var(--df-amber-soft)", color: "var(--df-amber)" }}>
+              <div className="flex gap-[0.75em] p-[1em] rounded-[0.5em] text-[0.8125em] leading-[1.5]" style={{ background: "var(--df-amber-soft)", color: "#7a5200" }}>
                 <AlertTriangle className="w-[1.25em] h-[1.25em] shrink-0" />
                 <span>
                   Le secret n&apos;est affiché qu&apos;une seule fois : M2 ne le renvoie plus. Copiez-le maintenant. Il reste mémorisé pour cet onglet seulement,
@@ -357,7 +394,7 @@ function ConnectDialog({
                 <span className="df-label">Plateforme</span>
                 <div className="grid grid-cols-2 gap-[0.5em]">
                   {(["SHOPIFY", "WOOCOMMERCE"] as Platform[]).map((p) => (
-                    <button type="button" key={p} onClick={() => setPlatform(p)} aria-pressed={platform === p} className="df-choice flex flex-col gap-[0.75em]">
+                    <button type="button" key={p} onClick={() => setPlatform(p)} aria-pressed={platform === p} className="df-choice flex flex-col items-start gap-[0.75em]">
                       <PlatformBadge platform={p} />
                       <span className="df-small df-mono">{p === "SHOPIFY" ? "X-Shopify-Hmac-Sha256" : "X-WC-Webhook-Signature"}</span>
                     </button>

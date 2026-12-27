@@ -263,7 +263,7 @@ export function ShellEffects() {
     let magnet: HTMLElement | null = null;
     const onMove = (e: PointerEvent) => {
       const target = e.target as Element | null;
-      const card = target?.closest?.<HTMLElement>(".df-card");
+      const card = target?.closest?.<HTMLElement>(".df-card, .df-stage");
       if (card) {
         const r = card.getBoundingClientRect();
         card.style.setProperty("--mx", `${e.clientX - r.left}px`);

@@ -32,7 +32,7 @@ export default async function IntegrationsLayout({ children }: { children: React
         <div className="relative z-[31] flex items-center justify-center gap-[0.5em] py-[0.5em] px-[1em] text-[0.75em] border-b border-[var(--df-line)] bg-[var(--df-deep)] text-[#9a9997]">
           <FlaskConical className="w-[1.1em] h-[1.1em] text-[var(--df-amber)]" />
           <span className="df-mono uppercase tracking-[0.08em] text-[var(--df-amber)]">Mode démonstration</span>
-          <span>· Keycloak désactivé (AUTH_DISABLED=true), poste de développement uniquement</span>
+          <span className="hidden sm:inline">· Keycloak désactivé (AUTH_DISABLED=true), poste de développement uniquement</span>
         </div>
       )}
 
@@ -60,7 +60,7 @@ export default async function IntegrationsLayout({ children }: { children: React
       </header>
       <Ticker />
 
-      <main className="df-container flex-1 pt-[3.5em] pb-[10em]">{children}</main>
+      <main className="df-container flex-1 pt-[2em] pb-[5em]">{children}</main>
 
       <footer className="relative border-t border-[var(--df-line)] pb-[7em]">
         <div className="df-container flex flex-col sm:flex-row items-center justify-between gap-[0.75em] py-[1.75em]">
