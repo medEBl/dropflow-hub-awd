@@ -21,7 +21,7 @@
 | 3 | Authentifier un webhook sans JWT | HMAC-SHA256 Base64 du corps brut, secret par boutique, comparaison en temps constant ; `401` sinon | `WebhookSignatureTest` (3) ; démo étape 4 |
 | 4 | Stockage des payloads hétérogènes en JSONB | `RawOrder.payload` (`@JdbcTypeCode(SqlTypes.JSON)`) | schéma Hibernate PostgreSQL ; `GET /api/integrations/orders/{id}` renvoie le brut |
 | 5 | Pas de doublon si la boutique renvoie le webhook | contrainte unique `(shop_id, external_order_id)` → `200 duplicate:true` | `WebhookControllerTest` ; démo étape 3 |
-| 6 | M2 → M1 : vérification SKU / `productId` | `ProductStockClient` (Feign `m1-product-service`, `dismiss404`) + jeton `client_credentials` | `ProductStockClientContractTest` (3) : 200, 404 = SKU inconnu, 500 = M1 indisponible, en-tête `Bearer` envoyé |
+| 6 | M2 → M1 : vérification SKU / `productId` | `ProductStockClient` (Feign `produits-service`, `dismiss404`) + jeton `client_credentials` | `ProductStockClientContractTest` (3) : 200, 404 = SKU inconnu, 500 = M1 indisponible, en-tête `Bearer` envoyé |
 | 7 | Refuser une commande impossible à servir | SKU inconnu, produit non `ACTIVE`, variante inactive, `availableStock` insuffisant → `REJECTED` | `OrderImportServiceTest` (7) ; démo étape 6 |
 | 8 | M2 → M3 : `EXTERNAL_ORDER_IMPORTED` sur RabbitMQ | `EventPublisher` : JSON plat (`eventId`, `event`, `source`, `timestamp`, `correlationId`), confirms + mandatory ; lignes avec `productId` de M1 | `OrderImportServiceTest` ; message lu dans `m3.orders.imported` |
 | 9 | `WEBHOOK_SYNC_FAILED` | publié sur `webhooks.sync-failed` (file `m7.webhooks.sync-failed`) | message lu dans la file |
@@ -47,7 +47,7 @@
 
 ```json
 { "eventId": "evt_a690…", "event": "EXTERNAL_ORDER_IMPORTED", "source": "M2", "importedOrderId": "bfe0…",
-  "shopId": "11cf…", "platform": "SHOPIFY", "externalOrderId": "5847291038742", "customerName": "Amine Ben Salah",
+  "shopId": "11cf…", "merchantId": "7d2e…", "platform": "SHOPIFY", "externalOrderId": "5847291038742", "customerName": "Amine Ben Salah",
   "customerPhone": "+21622123456", "shippingCity": "Tunis", "currency": "TND", "totalAmount": 117.0, "cashOnDelivery": true,
   "lines": [ { "sku": "DW-TSHIRT-NOIR-M", "productId": "prd_…", "supplierId": "…", "quantity": 2, "unitPrice": 29.0 } ],
   "timestamp": "2026-12-10T13:57:12Z", "correlationId": "cor_bfe0…" }

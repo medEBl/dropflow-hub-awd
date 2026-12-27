@@ -19,7 +19,7 @@ import com.sun.net.httpserver.HttpServer;
  *
  * Le vrai M1 (Backend/m1-product-service) exige MongoDB et Keycloak, donc Docker. Ce programme imite seulement
  * l'opération que M2 consomme, telle que documentée dans le README (§8.4) : GET /api/products/sku/{sku}
- * → 200 SkuLookupResponse ou 404 SKU_NOT_FOUND. Il s'enregistre dans Eureka sous le nom m1-product-service :
+ * → 200 SkuLookupResponse ou 404 SKU_NOT_FOUND. Il s'enregistre dans Eureka sous le nom produits-service :
  * M2 l'appelle donc exactement comme il appellera le vrai M1 (OpenFeign + nom Eureka). Pas de sécurité, pas de stock réel.
  *
  *   java M1ContractSimulator.java          (port 8081, Eureka sur localhost:8761)
@@ -28,8 +28,8 @@ public class M1ContractSimulator {
 
     private static final int PORT = Integer.getInteger("port", 8081);
     private static final String EUREKA = System.getProperty("eureka", "http://localhost:8761/eureka");
-    private static final String APP = "M1-PRODUCT-SERVICE";
-    private static final String INSTANCE = "localhost:m1-product-service:" + PORT;
+    private static final String APP = "PRODUITS-SERVICE";
+    private static final String INSTANCE = "localhost:produits-service:" + PORT;
 
     /** sku → { productId, productName, productStatus, availableStock } : mêmes SKU que les commandes de démonstration. */
     private static final Map<String, String[]> CATALOG = Map.of(
@@ -54,7 +54,7 @@ public class M1ContractSimulator {
             server.stop(0);
             System.out.println("Simulateur M1 arrêté et retiré d'Eureka");
         }));
-        System.out.println("Simulateur du contrat M1 sur http://localhost:" + PORT + " (enregistré dans Eureka : m1-product-service)");
+        System.out.println("Simulateur du contrat M1 sur http://localhost:" + PORT + " (enregistré dans Eureka : produits-service)");
     }
 
     private static void skuLookup(HttpExchange exchange) throws IOException {
@@ -76,7 +76,7 @@ public class M1ContractSimulator {
         String body = """
                 {"instance":{"instanceId":"%s","hostName":"localhost","app":"%s","ipAddr":"127.0.0.1","status":"UP",
                  "port":{"$":%d,"@enabled":"true"},"securePort":{"$":443,"@enabled":"false"},
-                 "vipAddress":"m1-product-service","secureVipAddress":"m1-product-service",
+                 "vipAddress":"produits-service","secureVipAddress":"produits-service",
                  "homePageUrl":"http://localhost:%d/","statusPageUrl":"http://localhost:%d/actuator/health",
                  "healthCheckUrl":"http://localhost:%d/actuator/health",
                  "dataCenterInfo":{"@class":"com.netflix.appinfo.InstanceInfo$DefaultDataCenterInfo","name":"MyOwn"}}}"""

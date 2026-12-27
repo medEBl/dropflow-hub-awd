@@ -65,7 +65,7 @@ class OrderImportServiceTest {
                 new PlatformAdapters(List.of(new ShopifyAdapter(), new WooCommerceAdapter())),
                 m1, publisher, logs, new ObjectMapper(), noTransaction);
 
-        Shop shop = new Shop("Dropflow Tunis", Platform.SHOPIFY, "dropflow-tunis.myshopify.com", "secret", null);
+        Shop shop = new Shop("Dropflow Tunis", Platform.SHOPIFY, "dropflow-tunis.myshopify.com", "secret", "merchant-1");
         ReflectionTestUtils.setField(shop, "id", UUID.randomUUID());
         raw = new RawOrder(shop, "5847291038742", Files.readString(Path.of("demo/shopify-order.json")));
         ReflectionTestUtils.setField(raw, "id", UUID.randomUUID());
@@ -92,6 +92,8 @@ class OrderImportServiceTest {
         assertThat(event.getValue().source()).isEqualTo("M2");
         assertThat(event.getValue().eventId()).startsWith("evt_");
         assertThat(event.getValue().importedOrderId()).isEqualTo(raw.getId().toString());
+        assertThat(event.getValue().shopId()).isEqualTo(raw.getShop().getId().toString());
+        assertThat(event.getValue().merchantId()).isEqualTo("merchant-1");
         assertThat(event.getValue().lines()).extracting(M2Events.ExternalOrderImported.Line::productId)
                 .containsExactly("prd_tshirt", "prd_hoodie");   // M3 en a besoin pour PUT /api/products/{id}/deduct
         assertThat(event.getValue().cashOnDelivery()).isTrue();
