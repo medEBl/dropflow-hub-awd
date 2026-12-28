@@ -17,7 +17,8 @@ public class CurrentUser {
 
     // Le personnel voit les commandes de tous les marchands
     private static final Set<String> STAFF = Set.of("ROLE_" + SecurityConfig.ADMIN, "ROLE_" + SecurityConfig.AGENT,
-            "ROLE_" + SecurityConfig.LOGISTICS, "ROLE_" + SecurityConfig.SUPPORT);
+            "ROLE_" + SecurityConfig.LOGISTICS, "ROLE_" + SecurityConfig.SUPPORT,
+            "ROLE_" + SecurityConfig.FINANCE_AGENT, "ROLE_" + SecurityConfig.SERVICE);
 
     public String actor(String fromRequest) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();

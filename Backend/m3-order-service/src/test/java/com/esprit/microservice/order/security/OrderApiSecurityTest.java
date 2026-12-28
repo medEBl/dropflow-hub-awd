@@ -48,7 +48,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class OrderApiSecurityTest {
 
     private static final Map<String, String> ROLES = Map.of("agent1", "AGENT", "admin1", "ADMIN", "logistic1", "LOGISTICS",
-            "support1", "SUPPORT", "merchant1", "MERCHANT", "supplier1", "SUPPLIER");
+            "support1", "SUPPORT", "merchant1", "MERCHANT", "supplier1", "SUPPLIER", "finance1", "FINANCE_AGENT", "service-m5", "SERVICE");
 
     private static final String ORDER = """
             {"merchantId":"mrc_autre","customer":{"fullName":"Amira","phone":"+21620111222","address":"5 rue Test"},
@@ -89,9 +89,9 @@ class OrderApiSecurityTest {
     // Une ligne = une action, puis les roles autorises ; tous les autres doivent recevoir 403
     @ParameterizedTest(name = "{0} {1} : {3}")
     @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
-            GET  | /api/orders           | {}                             | agent1 admin1 support1 merchant1 logistic1
-            GET  | /api/orders/1         | {}                             | agent1 admin1 support1 merchant1 logistic1
-            GET  | /api/orders/1/history | {}                             | agent1 admin1 support1 merchant1 logistic1
+            GET  | /api/orders           | {}                             | agent1 admin1 support1 merchant1 logistic1 finance1 service-m5
+            GET  | /api/orders/1         | {}                             | agent1 admin1 support1 merchant1 logistic1 finance1 service-m5
+            GET  | /api/orders/1/history | {}                             | agent1 admin1 support1 merchant1 logistic1 finance1 service-m5
             GET  | /api/orders/queue     | {}                             | agent1 admin1
             POST | /api/orders/1/calls   | {"outcome":"ANSWERED"}         | agent1 admin1
             PUT  | /api/orders/1/confirm | {"verifiedAddress":"Tunis"}    | agent1 admin1
@@ -146,6 +146,17 @@ class OrderApiSecurityTest {
         verify(orderService).findAll(null, null);
         verify(orderService).getById(1L, Optional.empty());
         assertThat(createdFor()).isEqualTo("mrc_autre");
+    }
+
+    @Test
+    @DisplayName("M5 (jeton SERVICE) et l agent financier lisent toute commande, sans pouvoir la modifier")
+    void m5AndTheFinanceAgentOnlyRead() throws Exception {
+        for (String caller : List.of("service-m5", "finance1")) {
+            send(caller, "GET", "/api/orders/1", "").andExpect(status().isOk());
+            send(caller, "PUT", "/api/orders/1/close", "{}").andExpect(status().isForbidden());
+            send(caller, "POST", "/api/orders", ORDER).andExpect(status().isForbidden());
+        }
+        verify(orderService, org.mockito.Mockito.times(2)).getById(1L, Optional.empty());
     }
 
     private String createdFor() {
