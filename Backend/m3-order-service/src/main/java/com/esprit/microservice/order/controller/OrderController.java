@@ -39,10 +39,12 @@ public class OrderController {
         this.currentUser = currentUser;
     }
 
+    // Un marchand cree toujours pour lui-meme : le merchantId du corps est remplace par celui de son token
     @Operation(summary = "Saisir une commande manuelle")
     @PostMapping
     public ResponseEntity<OrderResponse> create(@Valid @RequestBody OrderRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(orderService.create(request));
+        String merchantId = currentUser.merchantScope().orElse(request.merchantId());
+        return ResponseEntity.status(HttpStatus.CREATED).body(orderService.create(request.withMerchantId(merchantId)));
     }
 
     // Declare AVANT /{id} par lisibilite ; Spring prefere de toute facon le chemin litteral "/queue"
@@ -58,19 +60,19 @@ public class OrderController {
     @GetMapping
     public List<OrderResponse> findAll(@RequestParam(required = false) OrderStatus status,
                                        @RequestParam(required = false) String merchantId) {
-        return orderService.findAll(status, merchantId);
+        return orderService.findAll(status, currentUser.merchantScope().orElse(merchantId));
     }
 
     @Operation(summary = "Consulter une commande")
     @GetMapping("/{id}")
     public OrderResponse getById(@PathVariable Long id) {
-        return orderService.getById(id);
+        return orderService.getById(id, currentUser.merchantScope());
     }
 
     @Operation(summary = "Historique des statuts d'une commande")
     @GetMapping("/{id}/history")
     public List<HistoryResponse> getHistory(@PathVariable Long id) {
-        return orderService.getHistory(id);
+        return orderService.getHistory(id, currentUser.merchantScope());
     }
 
     @Operation(summary = "Tracer une tentative d'appel")

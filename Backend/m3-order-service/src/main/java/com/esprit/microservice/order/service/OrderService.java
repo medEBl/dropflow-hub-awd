@@ -118,8 +118,8 @@ public class OrderService {
 
     // GET /api/orders/{id}  (utilise aussi par M6 pour verifier une commande)
     @Transactional(readOnly = true)
-    public OrderResponse getById(Long id) {
-        return OrderMapper.toResponse(findOrder(id));
+    public OrderResponse getById(Long id, Optional<String> merchantScope) {
+        return OrderMapper.toResponse(findVisibleOrder(id, merchantScope));
     }
 
     // GET /api/orders?status=&merchantId=
@@ -132,8 +132,8 @@ public class OrderService {
 
     // GET /api/orders/{id}/history
     @Transactional(readOnly = true)
-    public List<HistoryResponse> getHistory(Long id) {
-        return findOrder(id).getHistory().stream()
+    public List<HistoryResponse> getHistory(Long id, Optional<String> merchantScope) {
+        return findVisibleOrder(id, merchantScope).getHistory().stream()
                 .map(OrderMapper::toResponse)
                 .toList();
     }
@@ -266,8 +266,10 @@ public class OrderService {
 
     // ---------- methodes privees ----------
 
-    private Order findOrder(Long id) {
+    // La commande d'un autre marchand repond 404, comme si elle n'existait pas (merchantScope vide = personnel)
+    private Order findVisibleOrder(Long id, Optional<String> merchantScope) {
         return orderRepository.findById(id)
+                .filter(order -> merchantScope.map(own -> own.equals(order.getMerchantId())).orElse(true))
                 .orElseThrow(() -> new ResourceNotFoundException("Commande introuvable : " + id));
     }
 

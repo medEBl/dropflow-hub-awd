@@ -17,7 +17,8 @@ type SortKey = "createdAt" | "totalAmount";
  * Liste des commandes (modèle « List / Index ») : recherche, un seul bouton Filtres (statut, marchand)
  * avec pastilles retirables, tableau encadré trié par date, pagination, création.
  */
-export default function OrdersClient({ roles }: { roles: string[] }) {
+/** ownMerchantId : rempli pour un marchand seul (M3 ne lui renvoie que ses commandes) ; absent pour le personnel. */
+export default function OrdersClient({ roles, ownMerchantId }: { roles: string[]; ownMerchantId?: string }) {
   const router = useRouter();
   const [items, setItems] = useState<Order[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -308,6 +309,7 @@ export default function OrdersClient({ roles }: { roles: string[] }) {
 
       {creating && (
         <CreateOrderDialog
+          ownMerchantId={ownMerchantId}
           onClose={() => setCreating(false)}
           onCreated={(created) => {
             setCreating(false);
