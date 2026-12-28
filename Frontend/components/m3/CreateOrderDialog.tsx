@@ -15,8 +15,17 @@ const emptyLine = (): Line => ({ productId: "", variantSku: "", quantity: 1, sup
  * Saisie manuelle d'une commande (POST /api/orders). Elle arrive « à appeler » dans la file du call center.
  * Le SKU de chaque article est obligatoire : c'est lui que M1 déduit à la confirmation.
  */
-export default function CreateOrderDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (o: Order) => void }) {
-  const [merchantId, setMerchantId] = useState("mrc_007");
+export default function CreateOrderDialog({
+  ownMerchantId,
+  onClose,
+  onCreated,
+}: {
+  /** Marchand connecté : sa commande est toujours à son nom, M3 l'impose. */
+  ownMerchantId?: string;
+  onClose: () => void;
+  onCreated: (o: Order) => void;
+}) {
+  const [merchantId, setMerchantId] = useState(ownMerchantId ?? "mrc_007");
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
@@ -85,8 +94,8 @@ export default function CreateOrderDialog({ onClose, onCreated }: { onClose: () 
                 <input id="m3-city" maxLength={80} value={city} onChange={(e) => setCity(e.target.value)} className="df-input" />
               </Field>
             </div>
-            <Field label="Marchand" id="m3-merchant">
-              <input id="m3-merchant" required maxLength={64} value={merchantId} onChange={(e) => setMerchantId(e.target.value)} className="df-input df-mono" />
+            <Field label="Marchand" id="m3-merchant" hint={ownMerchantId ? "Votre compte : la commande est créée à votre nom." : undefined}>
+              <input id="m3-merchant" required readOnly={!!ownMerchantId} maxLength={64} value={merchantId} onChange={(e) => setMerchantId(e.target.value)} className="df-input df-mono" />
             </Field>
           </fieldset>
 

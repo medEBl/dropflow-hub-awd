@@ -105,6 +105,8 @@ export const can = {
   /** File d'appels, appel, confirmation, annulation. */
   call: (roles: string[]) => has(roles, "AGENT", "ADMIN"),
   close: (roles: string[]) => has(roles, "LOGISTICS", "ADMIN"),
+  /** Le personnel voit tous les marchands ; un marchand seul ne voit et ne crée que ses commandes (règle de M3). */
+  allMerchants: (roles: string[]) => has(roles, "AGENT", "ADMIN", "SUPPORT", "LOGISTICS"),
 };
 
 /** Rôles M3 pour le contrôle d'accès des pages (middleware). */

@@ -17,4 +17,9 @@ public record OrderRequest(
         @NotNull @Valid CustomerRequest customer,
         @NotEmpty @Valid List<OrderItemRequest> items,
         @DecimalMin("0.0") BigDecimal totalAmount) {   // facultatif : somme des items si absent
+
+    // Meme demande, pour un autre marchand (celui du token, quand c'est un marchand qui cree)
+    public OrderRequest withMerchantId(String newMerchantId) {
+        return new OrderRequest(externalId, source, newMerchantId, customer, items, totalAmount);
+    }
 }
