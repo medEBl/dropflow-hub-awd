@@ -51,6 +51,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 // Regles metier de M3, sans MySQL, sans RabbitMQ et sans M1 : Mockito les remplace par des faux (mocks).
@@ -160,6 +161,20 @@ class OrderServiceTest {
             assertThat(h.getToStatus()).isEqualTo(OrderStatus.CONFIRMED);
             assertThat(h.getChangedBy()).isEqualTo("agent1");
         });
+    }
+
+    @Test
+    @DisplayName("Meme SKU sur deux lignes : un seul appel a M1, avec la quantite totale")
+    void sameSkuOnTwoLinesIsDeductedOnce() {
+        order.addItem(new OrderItem("prd_2", "MUG-BLK", 1, new BigDecimal("10.00"), new BigDecimal("29.00")));
+        order.addItem(new OrderItem("prd_1", "HOOD-BLK-M", 1, new BigDecimal("34.50"), new BigDecimal("59.00")));
+
+        service.confirm(ID, CONFIRM);
+
+        verify(productClient).deduct("prd_1", new DeductRequest("42", "HOOD-BLK-M", 3, "mrc_007"));   // 2 + 1
+        verify(productClient).deduct("prd_2", new DeductRequest("42", "MUG-BLK", 1, "mrc_007"));
+        verifyNoMoreInteractions(productClient);
+        assertThat(order.getItems()).hasSize(3);   // les lignes de la commande ne changent pas
     }
 
     @Test
