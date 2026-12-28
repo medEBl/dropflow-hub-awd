@@ -87,9 +87,9 @@ Attendu : `status = UP`.
 ```powershell
 $r = "http://localhost:15672/api"
 curl.exe -u guest:guest -X PUT -H "content-type:application/json" --data-binary "@mock\setup-queue.json" "$r/queues/%2F/dropflow.parcels.delivered"
-curl.exe -u guest:guest -X POST -H "content-type:application/json" --data-binary "@mock\setup-binding-m5.json" "$r/bindings/%2F/e/dropflow.events/q/dropflow.parcels.delivered"
+curl.exe -u guest:guest -X POST -H "content-type:application/json" --data-binary "@mock\setup-binding-m5.json" "$r/bindings/%2F/e/dropflow.events.topic/q/dropflow.parcels.delivered"
 curl.exe -u guest:guest -X PUT -H "content-type:application/json" --data-binary "@mock\setup-queue.json" "$r/queues/%2F/demo.m7.journal"
-curl.exe -u guest:guest -X POST -H "content-type:application/json" --data-binary "@mock\setup-binding-m7.json" "$r/bindings/%2F/e/dropflow.events/q/demo.m7.journal"
+curl.exe -u guest:guest -X POST -H "content-type:application/json" --data-binary "@mock\setup-binding-m7.json" "$r/bindings/%2F/e/dropflow.events.topic/q/demo.m7.journal"
 ```
 
 > Taper `curl.exe` et non `curl` : dans Windows PowerShell 5.1, `curl` est un alias d'`Invoke-WebRequest`.
@@ -127,9 +127,9 @@ de réponse documentés.
 ### Étape 2 — Montrer la topologie RabbitMQ (≈ 20 s)
 
 Console RabbitMQ :
-- onglet **Exchanges** → `dropflow.events` (type `topic`) ;
-- onglet **Queues** → `dropflow.orders.confirmed`, `dropflow.exchanges.approved` (créées par M4 au
-  démarrage, durables) et `dropflow.logistics.dlq` (dead-letter queue).
+- onglet **Exchanges** → `dropflow.events.topic` (type `topic`) ;
+- onglet **Queues** → `m4.orders.confirmed`, `m4.exchange.approved` (créées par M4 au
+  démarrage, durables) et leurs dead-letter queues `m4.orders.confirmed.dlq`, `m4.exchange.approved.dlq`.
 
 > « Un seul exchange topic pour toute la plateforme ; chaque service possède sa file durable. »
 
@@ -138,7 +138,7 @@ Console RabbitMQ :
 On simule M3 qui publie `ORDER_CONFIRMED` pour la commande 1042 :
 
 ```powershell
-curl.exe -u guest:guest -X POST -H "content-type:application/json" --data-binary "@mock\publish-order-confirmed.json" "$r/exchanges/%2F/dropflow.events/publish"
+curl.exe -u guest:guest -X POST -H "content-type:application/json" --data-binary "@mock\publish-order-confirmed.json" "$r/exchanges/%2F/dropflow.events.topic/publish"
 ```
 
 Réponse attendue : `{"routed":true}`. Dans la **console Run d'IntelliJ**, une ligne `Event published
@@ -216,7 +216,7 @@ Ouvrir aussi `demo.m7.journal` : il contient un `SHIPMENT_STATUS_UPDATED` pour c
 **Idempotence**, on renvoie le même `ORDER_CONFIRMED` :
 
 ```powershell
-curl.exe -u guest:guest -X POST -H "content-type:application/json" --data-binary "@mock\publish-order-confirmed.json" "$r/exchanges/%2F/dropflow.events/publish"
+curl.exe -u guest:guest -X POST -H "content-type:application/json" --data-binary "@mock\publish-order-confirmed.json" "$r/exchanges/%2F/dropflow.events.topic/publish"
 (Invoke-RestMethod "$api/parcels") | Format-Table id, orderId, status
 ```
 
@@ -225,16 +225,16 @@ Toujours **un seul** colis pour la commande 1042 (log : `ORDER_CONFIRMED already
 **Message invalide → dead-letter queue :**
 
 ```powershell
-curl.exe -u guest:guest -X POST -H "content-type:application/json" --data-binary "@mock\publish-invalid-event.json" "$r/exchanges/%2F/dropflow.events/publish"
+curl.exe -u guest:guest -X POST -H "content-type:application/json" --data-binary "@mock\publish-invalid-event.json" "$r/exchanges/%2F/dropflow.events.topic/publish"
 ```
 
-Après 2 à 3 secondes, console RabbitMQ → `dropflow.logistics.dlq` : 1 message. Il n'a pas été perdu et ne bloque pas la file.
+Après 2 à 3 secondes, console RabbitMQ → `m4.orders.confirmed.dlq` : 1 message. Il n'a pas été perdu et ne bloque pas la file.
 
 **Échange SAV (M6) :**
 
 ```powershell
-curl.exe -u guest:guest -X POST -H "content-type:application/json" --data-binary "@mock\publish-exchange-approved.json" "$r/exchanges/%2F/dropflow.events/publish"
-(Invoke-RestMethod "$api/parcels") | Format-Table id, orderId, type, exchangeId, codAmount, status
+curl.exe -u guest:guest -X POST -H "content-type:application/json" --data-binary "@mock\publish-exchange-approved.json" "$r/exchanges/%2F/dropflow.events.topic/publish"
+(Invoke-RestMethod "$api/parcels") | Format-Table id, orderId, type, exchangeId, sku, quantity, codAmount, status
 ```
 
 Un colis `EXCHANGE_REPLACEMENT` avec `codAmount = 0`.
@@ -351,8 +351,8 @@ IntelliJ **sans** profil `demo` (Run sur `LogisticsApplication`) : il utilise Po
 
 Si les commandes posent problème, tout se fait aussi dans Swagger (bouton **Try it out**) :
 
-1. Console RabbitMQ → Exchanges → `dropflow.events` → **Publish message** :
-   routing key `order.confirmed`, Properties : `content_type` = `application/json`, Payload :
+1. Console RabbitMQ → Exchanges → `dropflow.events.topic` → **Publish message** :
+   routing key `orders.confirmed`, Properties : `content_type` = `application/json`, Payload :
    `{"event":"ORDER_CONFIRMED","orderId":1042,"merchantId":"merch_42","productId":"prd_901","supplierId":"sup_12","codAmount":129.00}`
    (**sans `content_type`, le message part en dead-letter queue**).
 2. Swagger : `GET /api/logistics/pickups` → noter `id` et `parcelId`.
@@ -374,7 +374,7 @@ Si les commandes posent problème, tout se fait aussi dans Swagger (bouton **Try
    ```powershell
    curl.exe -u guest:guest -X DELETE "$r/queues/%2F/dropflow.parcels.delivered/contents"
    curl.exe -u guest:guest -X DELETE "$r/queues/%2F/demo.m7.journal/contents"
-   curl.exe -u guest:guest -X DELETE "$r/queues/%2F/dropflow.logistics.dlq/contents"
+   curl.exe -u guest:guest -X DELETE "$r/queues/%2F/m4.orders.confirmed.dlq/contents"
    ```
 4. Relancer ▶ « M4 Logistique (demo) » dans IntelliJ. Les identifiants repartent à 1.
 
@@ -394,5 +394,5 @@ Si les commandes posent problème, tout se fait aussi dans Swagger (bouton **Try
 | Conteneur M4 qui s'arrête aussitôt | jar absent : refaire Maven → package (`ls target\*.jar`) |
 | `Connection refused … 5672` au démarrage | RabbitMQ arrêté : `Start-Service RabbitMQ` (PowerShell admin) |
 | `{"routed":false}` à l'étape 3 | le service n'est pas démarré (sa file n'existe pas encore) |
-| Pickups vide après publication | le `content_type` manquait → regarder `dropflow.logistics.dlq` |
+| Pickups vide après publication | le `content_type` manquait → regarder `m4.orders.confirmed.dlq` |
 | Base verrouillée dans la console H2 | utiliser exactement `jdbc:h2:file:~/dropflow-data/logistics_db` ; `AUTO_SERVER` autorise les deux accès |

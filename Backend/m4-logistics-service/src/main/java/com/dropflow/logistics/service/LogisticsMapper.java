@@ -21,7 +21,7 @@ public final class LogisticsMapper {
 
     public static ShipmentResponse toResponse(Shipment s) {
         return new ShipmentResponse(s.getId(), s.getOrderId(), s.getExchangeId(), s.getType(),
-                s.getMerchantId(), s.getProductId(), s.getStatus(), s.getTrackingNumber(),
+                s.getMerchantId(), s.getProductId(), s.getSku(), s.getQuantity(), s.getStatus(), s.getTrackingNumber(),
                 s.getCarrier() != null ? s.getCarrier().getName() : null,
                 s.getPackage() != null ? s.getPackage().getWeightGrams() : null,
                 s.getCodAmount(), s.getCodCollected(), s.getFailureReason(),

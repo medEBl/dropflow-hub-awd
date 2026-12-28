@@ -11,7 +11,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rabbitmq.client.Channel;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.amqp.core.MessagePostProcessor;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -55,7 +54,7 @@ class LogisticsApiIntegrationTest {
 
     private void receiveOrderConfirmed(long orderId, long deliveryTag) throws Exception {
         consumer.onOrderConfirmed(new OrderConfirmedEvent("ORDER_CONFIRMED", orderId, "merch_42", "prd_901",
-                "sup_12", new BigDecimal("129.00")), channel, deliveryTag);
+                "SKU-901-M", "sup_12", new BigDecimal("129.00")), channel, deliveryTag);
     }
 
     private JsonNode json(String url) throws Exception {
@@ -132,13 +131,11 @@ class LogisticsApiIntegrationTest {
 
     @Test
     void invalidEventGoesToDeadLetterQueue() throws Exception {
-        consumer.onOrderConfirmed(new OrderConfirmedEvent("ORDER_CONFIRMED", null, null, null, null, null),
+        consumer.onOrderConfirmed(new OrderConfirmedEvent("ORDER_CONFIRMED", null, null, null, null, null, null),
                 channel, 9L);
-        // republié dans la DLQ de M4 (avec la raison), puis acquitté : jamais perdu, jamais rejoué en boucle
-        verify(rabbitTemplate).convertAndSend(eq(RabbitMQConfig.DEAD_LETTER_EXCHANGE), eq(RabbitMQConfig.DEAD_LETTER_QUEUE),
-                any(Object.class), any(MessagePostProcessor.class));
-        verify(channel).basicAck(9L, false);
-        verify(channel, never()).basicNack(anyLong(), anyBoolean(), anyBoolean());
+        // NACK sans requeue : RabbitMQ le déplace dans m4.orders.confirmed.dlq (arguments x-dead-letter-* de la file)
+        verify(channel).basicNack(9L, false, false);
+        verify(channel, never()).basicAck(anyLong(), anyBoolean());
     }
 
     @Test
@@ -206,13 +203,62 @@ class LogisticsApiIntegrationTest {
 
     @Test
     void exchangeApprovedCreatesReplacementParcelWithoutCod() throws Exception {
-        consumer.onExchangeApproved(new ExchangeApprovedEvent("EXCHANGE_APPROVED", 19L, 1042L, "prd_901"),
-                channel, 3L);
+        consumer.onExchangeApproved(exchangeApproved("1042", "TSHIRT-L", 2), channel, 3L);
         verify(channel).basicAck(3L, false);
 
         JsonNode parcel = json("/api/logistics/parcels").get(0);
         assertThat(parcel.get("type").asText()).isEqualTo("EXCHANGE_REPLACEMENT");
         assertThat(parcel.get("exchangeId").asLong()).isEqualTo(19L);
+        assertThat(parcel.get("orderId").asLong()).isEqualTo(1042L);
+        assertThat(parcel.get("productId").asText()).isEqualTo("prd_tshirt_l");
+        assertThat(parcel.get("sku").asText()).isEqualTo("TSHIRT-L");
+        assertThat(parcel.get("quantity").asInt()).isEqualTo(2);
         assertThat(parcel.get("codAmount").decimalValue()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void orderConfirmedIsReadFromM3RealPayload() throws Exception {
+        // Message réel de M3 (m3.md, section 7) : orderId en texte, pas de supplierId
+        String body = """
+                {"eventId":"evt_3d77fc5726fc4ab1a7d868e4ab99c96f","event":"ORDER_CONFIRMED","source":"M3","orderId":"99",
+                 "merchantId":"mrc_007","productId":"prd_584460c6ec1d","variantSku":"M3TEST-HOOD-BLK-M-3938",
+                 "codAmount":59.00,"timestamp":"2026-12-19T17:51:46.118017653Z"}""";
+        consumer.onOrderConfirmed(mapper.readValue(body, OrderConfirmedEvent.class), channel, 6L);
+        verify(channel).basicAck(6L, false);
+
+        JsonNode parcel = json("/api/logistics/parcels").get(0);
+        assertThat(parcel.get("orderId").asLong()).isEqualTo(99L);
+        assertThat(parcel.get("sku").asText()).isEqualTo("M3TEST-HOOD-BLK-M-3938");
+        assertThat(parcel.get("codAmount").decimalValue()).isEqualByComparingTo("59.00");
+    }
+
+    @Test
+    void exchangeApprovedIsReadFromM6RealPayload() throws Exception {
+        // Message réel de M6 (m6.md, section 7), avec un orderId M3 numérique en texte
+        String body = """
+                {"eventType":"EXCHANGE_APPROVED","eventId":"b74f7bf9-7de2-4eac-bc38-d78c60abdf67",
+                 "occurredAt":"2026-12-10T22:24:21.591389Z","exchangeId":9,"orderId":"12","merchantId":"mrc_007",
+                 "productId":"prd_tshirt_m","returnedSku":"TSHIRT-M","replacementProductId":"prd_tshirt_l",
+                 "replacementSku":"TSHIRT-L","quantity":1,"restock":true,"itemCondition":"INTACT_SEALED"}""";
+        ExchangeApprovedEvent event = mapper.readValue(body, ExchangeApprovedEvent.class);
+
+        assertThat(event.orderId()).isEqualTo("12");
+        assertThat(event.replacementSku()).isEqualTo("TSHIRT-L");
+        assertThat(event.quantity()).isEqualTo(1);
+    }
+
+    @Test
+    void exchangeApprovedWithoutReplacementSkuOrWithTextOrderIdGoesToDeadLetterQueue() throws Exception {
+        consumer.onExchangeApproved(exchangeApproved("1042", null, 1), channel, 4L);
+        consumer.onExchangeApproved(exchangeApproved("ord_1001", "TSHIRT-L", 1), channel, 5L);
+
+        verify(channel).basicNack(4L, false, false);
+        verify(channel).basicNack(5L, false, false);
+        assertThat(json("/api/logistics/parcels")).isEmpty();
+    }
+
+    private static ExchangeApprovedEvent exchangeApproved(String orderId, String replacementSku, Integer quantity) {
+        return new ExchangeApprovedEvent("EXCHANGE_APPROVED", "evt-19", 19L, orderId, "mrc_007",
+                "prd_tshirt_l", replacementSku, quantity);
     }
 }

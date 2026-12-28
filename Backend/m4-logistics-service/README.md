@@ -106,7 +106,7 @@ m4-logistics-service/
 | Slide | Ce que dit la présentation | Où c'est dans le code |
 |---|---|---|
 | 13 | M4 → **PostgreSQL**, « cohérence des états d'expédition » | `application.properties` (`logistics_db`), contraintes `UNIQUE` dans `Shipment` |
-| 15 | Exchange topic `dropflow.events`, files durables par service, **ACK manuel + idempotence**, **retry → dead-letter queue** | `RabbitMQConfig`, `LogisticsEventConsumer`, colonne `source_event_key` |
+| 15 | Exchange topic `dropflow.events.topic`, files durables par service, **ACK manuel + idempotence**, **retry → dead-letter queue** | `RabbitMQConfig`, `LogisticsEventConsumer`, colonne `source_event_key` |
 | 19 | Séquence : `ORDER_CONFIRMED` → `SupplierPickup (TO_COLLECT)` → collect → pack (bordereau) → ship (`IN_TRANSIT`) → `PARCEL_DELIVERED` vers M5 | `LogisticsService` + transitions de `Shipment` |
 | 33 | Classes `Shipment`, `Carrier`, `PickupRequest`, `Package`, `QualityCheck` et leurs multiplicités ; méthodes `schedulePickup()`, `dispatch()`, `markDelivered()` | `entity/` (mêmes noms de méthodes) |
 | 33 | Unicité des numéros de bordereau (`trackingNumber`) | `@UniqueConstraint uk_shipment_tracking` |
@@ -186,11 +186,11 @@ M4 est **100 % événementiel** (slide 35). Choix faits :
 
 | Choix | Pourquoi | Alternative écartée |
 |---|---|---|
-| **Exchange `topic` `dropflow.events`** | Un seul exchange pour la plateforme ; chaque consommateur choisit ses routing keys. M7 peut tout écouter avec `#`. | Exchange `direct` par service : il faudrait connaître chaque consommateur à l'avance. |
-| **Une file durable par consommateur** (`dropflow.orders.confirmed`, `dropflow.exchanges.approved`) | Si M4 est arrêté, les messages attendent dans la file (slide 31 : « RabbitMQ conserve l'événement… jusqu'au retour de M4 »). | File non durable : messages perdus au redémarrage du broker. |
+| **Exchange `topic` `dropflow.events.topic`** | Un seul exchange pour la plateforme ; chaque consommateur choisit ses routing keys. M7 peut tout écouter avec `#`. | Exchange `direct` par service : il faudrait connaître chaque consommateur à l'avance. |
+| **Une file durable par consommateur** (`m4.orders.confirmed`, `m4.exchange.approved`) | Si M4 est arrêté, les messages attendent dans la file (slide 31 : « RabbitMQ conserve l'événement… jusqu'au retour de M4 »). | File non durable : messages perdus au redémarrage du broker. |
 | **ACK manuel après le commit** | Le message n'est retiré de la file que lorsque le colis est réellement en base. Si M4 plante entre les deux, RabbitMQ le redélivre. | ACK automatique : un crash après réception = commande perdue. |
 | **Idempotence par `source_event_key` UNIQUE** (`ORDER-1042`, `EXCHANGE-19`) | Un message peut être redélivré. Le doublon est détecté et acquitté sans créer un deuxième colis. | Ne rien faire : deux colis pour une commande. |
-| **Dead-letter queue `dropflow.logistics.dlq`** | Un message invalide (ex. sans `orderId`) est mis de côté pour analyse au lieu de bloquer la file ou d'être perdu. | `requeue=true` : le message en erreur reviendrait en boucle. |
+| **Dead-letter queue `m4.orders.confirmed.dlq`** | Un message invalide (ex. sans `orderId`) est mis de côté pour analyse au lieu de bloquer la file ou d'être perdu. | `requeue=true` : le message en erreur reviendrait en boucle. |
 | **Messages en JSON** (`Jackson2JsonMessageConverter`) | Lisibles dans la console RabbitMQ et par n'importe quel langage. | Sérialisation Java : illisible, liée aux classes Java. |
 | **Publication après commit** (`TransactionSynchronization.afterCommit`) | On n'annonce jamais à M5 une livraison qui aurait été annulée (rollback) en base. | Publier dans la transaction : M5 pourrait créditer un marchand pour un colis non livré. |
 
@@ -252,7 +252,7 @@ Le parcours d'une requête : **Controller → Service → Entity / Repository �
 ### `service/LogisticsEventConsumer.java` — entrée asynchrone
 
 ```java
-@RabbitListener(queues = "dropflow.orders.confirmed")
+@RabbitListener(queues = "m4.orders.confirmed")
 public void onOrderConfirmed(OrderConfirmedEvent event, Channel channel,
                              @Header(AmqpHeaders.DELIVERY_TAG) long deliveryTag)
 ```
@@ -373,21 +373,26 @@ Documentation interactive : **http://localhost:8084/swagger-ui.html**
 
 ## 8. Événements RabbitMQ
 
-Exchange : `dropflow.events` (topic, durable).
+Exchange : `dropflow.events.topic` (topic, durable).
 
 | Sens | Événement | Routing key | File | Émetteur → Destinataire |
 |---|---|---|---|---|
-| Consommé | `ORDER_CONFIRMED` | `order.confirmed` | `dropflow.orders.confirmed` | M3 → M4 |
-| Consommé | `EXCHANGE_APPROVED` | `exchange.approved` | `dropflow.exchanges.approved` | M6 → M4 |
+| Consommé | `ORDER_CONFIRMED` | `orders.confirmed` | `m4.orders.confirmed` | M3 → M4 |
+| Consommé | `EXCHANGE_APPROVED` | `exchange.approved` | `m4.exchange.approved` | M6 → M4 |
 | Publié | `PARCEL_DELIVERED` | `shipment.delivered` | `dropflow.parcels.delivered` (file de M5) | M4 → M5, M7 |
 | Publié | `SHIPMENT_STATUS_UPDATED` | `shipment.status.updated` | file de M7 | M4 → M7 (et M3) |
 | Publié | `SHIPMENT_STATUS_UPDATED` (status `FAILED`) | `shipment.failed` | M5 / M7 | M4 → M5, M7 |
-| Erreurs | message rejeté | — | `dropflow.logistics.dlq` | — |
+| Erreurs | message rejeté (NACK) | — | `m4.orders.confirmed.dlq`, `m4.exchange.approved.dlq` (via `dropflow.events.dlx`) | — |
 
 ```json
-// Consommé — ORDER_CONFIRMED (slide 32). supplierId est optionnel.
-{ "event": "ORDER_CONFIRMED", "orderId": 1042, "merchantId": "merch_42",
-  "productId": "prd_901", "codAmount": 129.00 }
+// Consommé — ORDER_CONFIRMED (m3.md §7). orderId en texte, supplierId optionnel.
+{ "eventId": "evt_3d77…", "event": "ORDER_CONFIRMED", "source": "M3", "orderId": "99",
+  "merchantId": "mrc_007", "productId": "prd_584460c6ec1d", "variantSku": "M3TEST-HOOD-BLK-M-3938",
+  "codAmount": 59.00, "timestamp": "2026-12-19T17:51:46Z" }
+
+// Consommé — EXCHANGE_APPROVED (m6.md §7). Champs lus par M4 ; les autres sont ignorés.
+{ "eventType": "EXCHANGE_APPROVED", "eventId": "b74f7bf9-…", "exchangeId": 9, "orderId": "12",
+  "merchantId": "mrc_007", "replacementProductId": "prd_tshirt_l", "replacementSku": "TSHIRT-L", "quantity": 1 }
 
 // Publié — PARCEL_DELIVERED (slide 36)
 { "event": "PARCEL_DELIVERED", "orderId": 1042, "trackingNumber": "TN-994812",
@@ -399,8 +404,9 @@ Exchange : `dropflow.events` (topic, durable).
   "timestamp": "2026-11-14T10:05:00Z" }
 ```
 
-**À aligner avec l'équipe :** M3 publie avec la routing key `order.confirmed`, M6 avec `exchange.approved`,
-M5 lie sa file `dropflow.parcels.delivered` à `shipment.delivered`.
+**Aligné avec l'équipe** (`Documentation/contracts/m3.md`, `m5.md`, `m6.md`, `m7.md`) : M3 publie `orders.confirmed`
+et déclare `m4.orders.confirmed` ; M6 publie `exchange.approved` ; M5 lie `dropflow.parcels.delivered` à
+`shipment.delivered` ; M7 lie `m7.shipments` à `shipment.#`. Toutes les files suivent la convention DLQ `X.dlq`.
 
 ---
 
@@ -412,7 +418,7 @@ M5 lie sa file `dropflow.parcels.delivered` à `shipment.delivered`.
 |---|---|
 | **M3 ou M6 arrêtés** | Aucun impact : M4 ne les appelle jamais. Il traite les colis déjà reçus. |
 | **M5 arrêté** | `PARCEL_DELIVERED` attend dans la file durable de M5. Le livreur valide la livraison normalement. |
-| **M4 arrêté** | `ORDER_CONFIRMED` reste dans `dropflow.orders.confirmed` jusqu'à son redémarrage (ACK manuel). |
+| **M4 arrêté** | `ORDER_CONFIRMED` reste dans `m4.orders.confirmed` jusqu'à son redémarrage (ACK manuel). |
 | **M4 plante pendant le traitement** | Pas d'ACK → RabbitMQ redélivre → l'idempotence évite le doublon. |
 | **Message invalide** | NACK → dead-letter queue, la file principale n'est pas bloquée. |
 | **RabbitMQ arrêté** | Les endpoints REST marchent toujours (données en PostgreSQL) ; l'échec de publication est journalisé. Limite connue, corrigée plus tard par le pattern **Outbox** (comme M2, slide 27). |
@@ -556,7 +562,7 @@ légère, même moteur. `rabbitmq:3-management` : la balise `-management` inclut
 | M1 à M7 | une image par microservice, chacun sa base | chaque membre | non (communication par événements) |
 
 Ce qui relève **uniquement de M4** : son service, sa base `logistics_db`, ses files
-(`dropflow.orders.confirmed`, `dropflow.exchanges.approved`, `dropflow.logistics.dlq`). Le RabbitMQ du
+(`m4.orders.confirmed`, `m4.exchange.approved`, `m4.orders.confirmed.dlq`). Le RabbitMQ du
 compose M4 sert au développement isolé ; dans le compose global, M4 se branche sur le RabbitMQ commun
 (variable `RABBITMQ_HOST`).
 

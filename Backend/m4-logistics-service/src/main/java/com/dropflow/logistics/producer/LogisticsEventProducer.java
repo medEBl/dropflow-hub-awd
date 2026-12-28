@@ -10,7 +10,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * Publie les événements de M4 sur l'exchange "dropflow.events".
+ * Publie les événements de M4 sur l'exchange "dropflow.events.topic".
  * L'envoi est fait APRÈS le commit de la transaction PostgreSQL : on n'annonce jamais à M5
  * une livraison qui aurait finalement été annulée (rollback) en base.
  */

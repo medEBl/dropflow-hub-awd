@@ -15,6 +15,8 @@ public record ShipmentResponse(
         @Schema(example = "ORDER") ShipmentType type,
         @Schema(example = "merch_42") String merchantId,
         @Schema(example = "prd_901") String productId,
+        @Schema(description = "SKU à expédier (variantSku de M3, replacementSku de M6)", example = "TSHIRT-L") String sku,
+        @Schema(description = "Quantité à expédier (échange M6)", example = "1") Integer quantity,
         @Schema(example = "IN_TRANSIT") ShipmentStatus status,
         @Schema(example = "TN-994812") String trackingNumber,
         @Schema(example = "Aramex Tunisie") String carrierName,

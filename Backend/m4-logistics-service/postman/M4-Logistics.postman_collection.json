@@ -54,7 +54,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{rabbitUrl}}/api/bindings/%2F/e/dropflow.events/q/dropflow.parcels.delivered",
+            "url": "{{rabbitUrl}}/api/bindings/%2F/e/dropflow.events.topic/q/dropflow.parcels.delivered",
             "description": "",
             "body": {
               "mode": "raw",
@@ -126,7 +126,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{rabbitUrl}}/api/bindings/%2F/e/dropflow.events/q/demo.m7.journal",
+            "url": "{{rabbitUrl}}/api/bindings/%2F/e/dropflow.events.topic/q/demo.m7.journal",
             "description": "",
             "body": {
               "mode": "raw",
@@ -167,11 +167,11 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{rabbitUrl}}/api/exchanges/%2F/dropflow.events/publish",
+            "url": "{{rabbitUrl}}/api/exchanges/%2F/dropflow.events.topic/publish",
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"properties\": {\n    \"content_type\": \"application/json\",\n    \"delivery_mode\": 2\n  },\n  \"routing_key\": \"order.confirmed\",\n  \"payload\": \"{\\\"event\\\":\\\"ORDER_CONFIRMED\\\",\\\"orderId\\\":1042,\\\"merchantId\\\":\\\"merch_42\\\",\\\"productId\\\":\\\"prd_901\\\",\\\"supplierId\\\":\\\"sup_12\\\",\\\"codAmount\\\":129.0}\",\n  \"payload_encoding\": \"string\"\n}",
+              "raw": "{\n  \"properties\": {\n    \"content_type\": \"application/json\",\n    \"delivery_mode\": 2\n  },\n  \"routing_key\": \"orders.confirmed\",\n  \"payload\": \"{\\\"event\\\":\\\"ORDER_CONFIRMED\\\",\\\"orderId\\\":1042,\\\"merchantId\\\":\\\"merch_42\\\",\\\"productId\\\":\\\"prd_901\\\",\\\"supplierId\\\":\\\"sup_12\\\",\\\"codAmount\\\":129.0}\",\n  \"payload_encoding\": \"string\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -214,11 +214,11 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{rabbitUrl}}/api/exchanges/%2F/dropflow.events/publish",
+            "url": "{{rabbitUrl}}/api/exchanges/%2F/dropflow.events.topic/publish",
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"properties\": {\n    \"content_type\": \"application/json\",\n    \"delivery_mode\": 2\n  },\n  \"routing_key\": \"exchange.approved\",\n  \"payload\": \"{\\\"event\\\":\\\"EXCHANGE_APPROVED\\\",\\\"exchangeId\\\":19,\\\"originalOrderId\\\":1042,\\\"replacementProductId\\\":\\\"prd_901\\\"}\",\n  \"payload_encoding\": \"string\"\n}",
+              "raw": "{\n  \"properties\": {\n    \"content_type\": \"application/json\",\n    \"delivery_mode\": 2\n  },\n  \"routing_key\": \"exchange.approved\",\n  \"payload\": \"{\\\"eventType\\\":\\\"EXCHANGE_APPROVED\\\",\\\"exchangeId\\\":19,\\\"orderId\\\":\\\"1042\\\",\\\"replacementProductId\\\":\\\"prd_tshirt_l\\\",\\\"replacementSku\\\":\\\"TSHIRT-L\\\",\\\"quantity\\\":1}\",\n  \"payload_encoding\": \"string\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -250,11 +250,11 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{rabbitUrl}}/api/exchanges/%2F/dropflow.events/publish",
-            "description": "Sans orderId : M4 fait un NACK sans requeue, le message part dans dropflow.logistics.dlq.",
+            "url": "{{rabbitUrl}}/api/exchanges/%2F/dropflow.events.topic/publish",
+            "description": "Sans orderId : M4 fait un NACK sans requeue, le message part dans m4.orders.confirmed.dlq.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"properties\": {\n    \"content_type\": \"application/json\",\n    \"delivery_mode\": 2\n  },\n  \"routing_key\": \"order.confirmed\",\n  \"payload\": \"{\\\"event\\\":\\\"ORDER_CONFIRMED\\\",\\\"merchantId\\\":\\\"merch_42\\\"}\",\n  \"payload_encoding\": \"string\"\n}",
+              "raw": "{\n  \"properties\": {\n    \"content_type\": \"application/json\",\n    \"delivery_mode\": 2\n  },\n  \"routing_key\": \"orders.confirmed\",\n  \"payload\": \"{\\\"event\\\":\\\"ORDER_CONFIRMED\\\",\\\"merchantId\\\":\\\"merch_42\\\"}\",\n  \"payload_encoding\": \"string\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -322,7 +322,7 @@
                 "value": "application/json"
               }
             ],
-            "url": "{{rabbitUrl}}/api/queues/%2F/dropflow.logistics.dlq/get",
+            "url": "{{rabbitUrl}}/api/queues/%2F/m4.orders.confirmed.dlq/get",
             "description": "",
             "body": {
               "mode": "raw",

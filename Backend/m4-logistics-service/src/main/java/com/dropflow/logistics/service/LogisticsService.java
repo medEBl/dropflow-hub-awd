@@ -60,7 +60,7 @@ public class LogisticsService {
             return false;
         }
         Shipment shipment = Shipment.forOrder(event.orderId(), event.merchantId(), event.productId(),
-                event.codAmount());
+                event.variantSku(), event.codAmount());
         shipment.schedulePickup(event.supplierId(), Instant.now());
         shipmentRepository.save(shipment);
         publishStatus(shipment, RabbitMQConfig.RK_SHIPMENT_STATUS_UPDATED, null);
@@ -69,19 +69,34 @@ public class LogisticsService {
 
     /** EXCHANGE_APPROVED (M6) -> colis de remplacement. Renvoie false si déjà traité. */
     public boolean createShipmentForExchange(ExchangeApprovedEvent event) {
-        if (event == null || event.exchangeId() == null || event.originalOrderId() == null) {
-            throw new IllegalArgumentException("EXCHANGE_APPROVED without exchangeId / originalOrderId");
+        if (event == null || event.exchangeId() == null || event.orderId() == null
+                || event.replacementSku() == null || event.replacementSku().isBlank()) {
+            throw new IllegalArgumentException("EXCHANGE_APPROVED without exchangeId / orderId / replacementSku");
         }
+        if (event.quantity() != null && event.quantity() < 1) {
+            throw new IllegalArgumentException("EXCHANGE_APPROVED with quantity < 1: " + event.quantity());
+        }
+        Long orderId = parseOrderId(event.orderId());
         if (shipmentRepository.existsBySourceEventKey(Shipment.exchangeEventKey(event.exchangeId()))) {
             log.info("EXCHANGE_APPROVED already processed for exchange {}", event.exchangeId());
             return false;
         }
-        Shipment shipment = Shipment.forExchange(event.exchangeId(), event.originalOrderId(),
-                event.replacementProductId());
+        Shipment shipment = Shipment.forExchange(event.exchangeId(), orderId, event.merchantId(),
+                event.replacementProductId(), event.replacementSku(),
+                event.quantity() != null ? event.quantity() : 1);
         shipment.schedulePickup(null, Instant.now());
         shipmentRepository.save(shipment);
         publishStatus(shipment, RabbitMQConfig.RK_SHIPMENT_STATUS_UPDATED, null);
         return true;
+    }
+
+    /** M6 envoie l'id de commande M3 en texte ("12") ; les ids M3 sont des nombres. */
+    private static Long parseOrderId(String orderId) {
+        try {
+            return Long.valueOf(orderId.trim());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("EXCHANGE_APPROVED orderId is not an M3 order id: " + orderId);
+        }
     }
 
     // ================================================================ collectes fournisseur

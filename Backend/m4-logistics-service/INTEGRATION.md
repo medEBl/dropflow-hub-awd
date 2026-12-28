@@ -5,9 +5,9 @@ Responsable : Eya Frikha — **Service de logistique et d'exécution (M4)** : co
 ```
  Client / Front  --->  API Gateway (8080)  --lb://logistique-service-->  M4 (8084)
                               |                                            ^
-                        Eureka (8761) <---- inscription ----  M4, Gateway  | ORDER_CONFIRMED (routing key order.confirmed)
+                        Eureka (8761) <---- inscription ----  M4, Gateway  | ORDER_CONFIRMED (routing key orders.confirmed)
                         Config Server (8888) : configuration commune       |
- M3 Commandes (8083) --- publie sur l'exchange dropflow.events ---> file dropflow.orders.confirmed
+ M3 Commandes (8083) --- publie sur l'exchange dropflow.events.topic ---> file m4.orders.confirmed
                                      RabbitMQ (5672, UI 15672)
 ```
 
@@ -48,13 +48,22 @@ Vérifications :
 
 ## RabbitMQ (connexion avec M3)
 
-- M4 écoute `dropflow.orders.confirmed` (clé `order.confirmed`, publiée par M3) et `dropflow.exchanges.approved`
-  (clé `exchange.approved`, M6) sur l'exchange topic `dropflow.events`.
+- M4 écoute `m4.orders.confirmed` (clé `orders.confirmed`, publiée par M3) et `m4.exchange.approved`
+  (clé `exchange.approved`, M6) sur l'exchange topic `dropflow.events.topic`.
 - M4 publie `shipment.delivered` (PARCEL_DELIVERED, pour M5), `shipment.status.updated` et `shipment.failed`.
-- Les files consommées sont des files durables **simples** (sans argument `x-dead-letter-*`), déclarées comme M3 :
-  RabbitMQ refuse deux déclarations différentes d'une même file (`PRECONDITION_FAILED`). En cas d'erreur, le
-  consommateur republie le message dans `dropflow.logistics.dlq` (via `dropflow.events.dlx`) avec la raison.
-- Si une ancienne file existe avec des arguments DLX : la supprimer une fois dans http://localhost:15672 > Queues.
+- Convention de l'équipe (`Documentation/contracts/m3.md` et `m6.md`, section 7) : chaque file `X` a
+  `x-dead-letter-exchange = dropflow.events.dlx`, `x-dead-letter-routing-key = X.dlq` et sa DLQ `X.dlq`.
+  M4 déclare ses deux files avec **exactement** les arguments de M3 (M3 déclare aussi `m4.orders.confirmed`) :
+  sinon RabbitMQ refuse la seconde déclaration (`PRECONDITION_FAILED`).
+- En cas d'erreur, M4 fait un NACK sans requeue : RabbitMQ déplace le message dans `m4.orders.confirmed.dlq`
+  ou `m4.exchange.approved.dlq`.
+- `EXCHANGE_APPROVED` (M6) : M4 lit `exchangeId`, `orderId` (id M3 en texte, ex. `"12"`), `merchantId`,
+  `replacementProductId`, `replacementSku` (la taille à expédier) et `quantity`. Sans `replacementSku` ou avec un
+  `orderId` non numérique, le message part en DLQ.
+- `ORDER_CONFIRMED` (M3) : `orderId` arrive en texte (`"99"`), Jackson le lit en `Long` ; `variantSku` est stocké.
+- Les anciennes files (`dropflow.orders.confirmed`, `dropflow.exchanges.approved`, `dropflow.logistics.dlq`) et
+  l'ancien exchange `dropflow.events` ne sont plus utilisés par M4. Ne les supprimer qu'après accord de l'équipe
+  (M5 lie encore sa file à `dropflow.events`).
 
 ## Vérifié en local (10/12/2026)
 

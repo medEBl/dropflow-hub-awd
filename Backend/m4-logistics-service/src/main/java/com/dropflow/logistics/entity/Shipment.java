@@ -51,6 +51,14 @@ public class Shipment {
     @Column(name = "product_id", length = 64)
     private String productId;
 
+    /** SKU (variante, ex. taille) à expédier : variantSku de M3, replacementSku de M6. */
+    @Column(name = "sku", length = 64)
+    private String sku;
+
+    /** Quantité à expédier (envoyée par M6 pour un échange ; M3 ne l'envoie pas). */
+    @Column(name = "quantity")
+    private Integer quantity;
+
     /** Montant à encaisser à la livraison (0 pour un échange). */
     @Column(name = "cod_amount", nullable = false, precision = 12, scale = 2)
     private BigDecimal codAmount = BigDecimal.ZERO;
@@ -114,19 +122,25 @@ public class Shipment {
     }
 
     /** Colis d'une commande confirmée par le call center (M3). */
-    public static Shipment forOrder(Long orderId, String merchantId, String productId, BigDecimal codAmount) {
+    public static Shipment forOrder(Long orderId, String merchantId, String productId, String sku,
+                                    BigDecimal codAmount) {
         Shipment s = new Shipment(ShipmentType.ORDER, orderId, null, orderEventKey(orderId));
         s.merchantId = merchantId;
         s.productId = productId;
+        s.sku = sku;
         s.codAmount = codAmount != null ? codAmount : BigDecimal.ZERO;
         return s;
     }
 
     /** Colis de remplacement suite à un échange approuvé (M6) : rien à encaisser. */
-    public static Shipment forExchange(Long exchangeId, Long originalOrderId, String replacementProductId) {
-        Shipment s = new Shipment(ShipmentType.EXCHANGE_REPLACEMENT, originalOrderId, exchangeId,
+    public static Shipment forExchange(Long exchangeId, Long orderId, String merchantId,
+                                       String replacementProductId, String replacementSku, Integer quantity) {
+        Shipment s = new Shipment(ShipmentType.EXCHANGE_REPLACEMENT, orderId, exchangeId,
                 exchangeEventKey(exchangeId));
+        s.merchantId = merchantId;
         s.productId = replacementProductId;
+        s.sku = replacementSku;
+        s.quantity = quantity;
         return s;
     }
 
@@ -218,6 +232,8 @@ public class Shipment {
     public String getSourceEventKey() { return sourceEventKey; }
     public String getMerchantId() { return merchantId; }
     public String getProductId() { return productId; }
+    public String getSku() { return sku; }
+    public Integer getQuantity() { return quantity; }
     public BigDecimal getCodAmount() { return codAmount; }
     public BigDecimal getCodCollected() { return codCollected; }
     public ShipmentStatus getStatus() { return status; }
