@@ -1,3 +1,4 @@
-# Seul target/m4-logistics-service-0.0.1-SNAPSHOT.jar est envoyé à Docker pour construire l'image
+# Seuls pom.xml et src sont envoyés à Docker : le jar est construit dans l'image (jamais le .env)
 *
-!target/m4-logistics-service-0.0.1-SNAPSHOT.jar
+!pom.xml
+!src

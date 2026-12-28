@@ -457,7 +457,7 @@ Toutes les commandes se tapent **depuis le dossier du service**
 | Base | H2 en mode PostgreSQL (profil `demo`) | PostgreSQL 16 (conteneur `m4-logistics-db`, identifiants dans `.env`) |
 | RabbitMQ | service Windows « RabbitMQ » | conteneur `rabbitmq` |
 | M4 | IntelliJ, configuration « M4 Logistique (demo) » | conteneur `eclipse-temurin:17-jre` qui exécute le jar |
-| Maven | panneau Maven d'IntelliJ | panneau Maven d'IntelliJ (pour produire le jar) |
+| Maven | panneau Maven d'IntelliJ | dans l'image Docker (`docker compose up -d --build`) |
 
 > Sur ce PC, `mvn` et `.\mvnw.cmd` ne sont pas reconnus par PowerShell : c'est attendu. Maven est
 > intégré à IntelliJ (pas dans le PATH Windows) et il n'y a pas de Maven Wrapper (racine identique au
@@ -494,7 +494,7 @@ docker compose pull
 ```powershell
 docker images
 ```
-Puis : IntelliJ → Maven → **Lifecycle** → **package** (`ls target\*.jar`), arrêter le M4 d'IntelliJ, et
+Puis : arrêter le M4 d'IntelliJ (le jar est construit dans l'image par `docker compose up -d --build`), et
 dans un PowerShell administrateur :
 ```powershell
 Stop-Service RabbitMQ
@@ -536,7 +536,7 @@ une instance qui tourne à partir de cette image. `docker compose up` téléchar
 |---|---|---|---|
 | `logistics-db` | `postgres:16-alpine` | base dédiée `logistics_db` (Database per Service), volume `logistics-data` | 5432 |
 | `rabbitmq` | `rabbitmq:3-management` | broker AMQP + console web de gestion | 5672, 15672 |
-| `m4-logistics-service` | `eclipse-temurin:17-jre` | JRE Java 17 officiel qui exécute `target/*.jar` monté en lecture seule | 8084 |
+| `m4-logistics-service` | construite par le `Dockerfile` (Maven, puis `eclipse-temurin:17-jre`) | microservice M4 | 8084 |
 
 Les ports côté Windows sont paramétrables (`POSTGRES_PORT`, `RABBITMQ_AMQP_PORT`, `RABBITMQ_UI_PORT`,
 `M4_PORT`, valeurs par défaut 5432 / 5672 / 15672 / 8084) ; à l'intérieur du réseau Docker, M4 joint
@@ -544,9 +544,9 @@ Les ports côté Windows sont paramétrables (`POSTGRES_PORT`, `RABBITMQ_AMQP_PO
 `application.properties`. Images récupérées et vérifiées sur ce PC : `postgres:16-alpine` (435 Mo),
 `rabbitmq:3-management` (392 Mo), `eclipse-temurin:17-jre` (433 Mo).
 
-Pourquoi `eclipse-temurin:17-jre` plutôt qu'un `Dockerfile` : le jar est déjà produit par Maven
-(IntelliJ → package) ; il suffit d'une image Java 17 pour l'exécuter. Pas de fichier en plus à la racine,
-qui reste identique au modèle `m3-order-callcenter`. Variante `-alpine` pour PostgreSQL : image plus
+Le `Dockerfile` compile le jar avec Maven puis ne garde que le JRE, comme les autres services de l'équipe :
+rien à compiler avant. M4 est aussi dans le `docker-compose.yml` racine (`m4-db` sur le port 5439,
+`m4-logistics-service` sur 8084, profil `all`). Variante `-alpine` pour PostgreSQL : image plus
 légère, même moteur. `rabbitmq:3-management` : la balise `-management` inclut la console web.
 
 **2. Images de l'écosystème DropFlow Hub** (docker-compose global de l'équipe, S9) :

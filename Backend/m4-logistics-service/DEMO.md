@@ -278,11 +278,10 @@ Attendu : `postgres:16-alpine`, `rabbitmq:3-management`, `eclipse-temurin:17-jre
 (Équivalent image par image : `docker pull postgres:16-alpine`, `docker pull rabbitmq:3-management`,
 `docker pull eclipse-temurin:17-jre`.)
 
-**B.3 Construire le jar** dans IntelliJ : panneau Maven → `m4-logistics-service` → **Lifecycle** → **package**.
+**B.3 Construire l'image de M4** (le jar est compilé par Maven dans l'image, rien à faire dans IntelliJ) :
 ```powershell
-ls target\*.jar
+docker compose build m4-logistics-service
 ```
-Attendu : `m4-logistics-service-0.0.1-SNAPSHOT.jar` (≈ 85 Mo). Sans ce fichier, le conteneur M4 s'arrête aussitôt.
 
 **B.4 Libérer les ports** :
 - arrêter le M4 lancé dans IntelliJ (■), qui occupe 8084 ;
@@ -389,9 +388,9 @@ Si les commandes posent problème, tout se fait aussi dans Swagger (bouton **Try
 | `mvn` ou `.\mvnw.cmd` « n'est pas reconnu » | normal sur ce PC : utiliser le panneau Maven d'IntelliJ |
 | `docker` « n'est pas reconnu » | rouvrir PowerShell après l'installation ; vérifier que Docker Desktop est lancé |
 | `error during connect … dockerDesktopLinuxEngine` | Docker Desktop n'est pas démarré : le lancer, attendre « Engine running » |
-| Conteneur M4 : `No spring.config.import property has been defined` | jar ancien : refaire Maven → package, puis `docker compose up -d --force-recreate m4-logistics-service` |
+| Conteneur M4 : `No spring.config.import property has been defined` | image ancienne : `docker compose up -d --build m4-logistics-service` |
 | `docker compose up` : port 5672 already allocated | le service Windows RabbitMQ tourne : `Stop-Service RabbitMQ` (admin) |
-| Conteneur M4 qui s'arrête aussitôt | jar absent : refaire Maven → package (`ls target\*.jar`) |
+| Conteneur M4 qui s'arrête aussitôt | lire la cause : `docker compose logs m4-logistics-service` |
 | `Connection refused … 5672` au démarrage | RabbitMQ arrêté : `Start-Service RabbitMQ` (PowerShell admin) |
 | `{"routed":false}` à l'étape 3 | le service n'est pas démarré (sa file n'existe pas encore) |
 | Pickups vide après publication | le `content_type` manquait → regarder `m4.orders.confirmed.dlq` |

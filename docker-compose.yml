@@ -91,6 +91,20 @@ services:
       interval: 5s
       retries: 20
 
+  m4-db:
+    image: postgres:16-alpine
+    profiles: [infra, all]
+    environment:
+      POSTGRES_DB: logistics_db
+      POSTGRES_USER: ${M4_DB_USER:-dropflow}
+      POSTGRES_PASSWORD: ${M4_DB_PASSWORD:-dropflow}
+    ports: ["5439:5432"]
+    volumes: [m4-db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      retries: 20
+
   m5-db:
     image: postgres:16-alpine
     profiles: [infra, all]
@@ -232,6 +246,23 @@ services:
       eureka-server: { condition: service_started }
       keycloak: { condition: service_healthy }
 
+  m4-logistics-service:
+    # M4 : collecte, emballage, bordereaux et expédition (événements : Backend/m4-logistics-service/INTEGRATION.md).
+    # S'enregistre dans Eureka sous le nom logistique-service (route de la Gateway : /api/logistics/**).
+    build: ./Backend/m4-logistics-service
+    profiles: [all]
+    ports: ["8084:8084"]
+    environment:
+      <<: *spring-env
+      DB_URL: jdbc:postgresql://m4-db:5432/logistics_db
+      DB_USER: ${M4_DB_USER:-dropflow}
+      DB_PASSWORD: ${M4_DB_PASSWORD:-dropflow}
+    depends_on:
+      m4-db: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      config-server: { condition: service_started }
+      eureka-server: { condition: service_started }
+
   transaction-service:
     build: ./Backend/transaction-service
     profiles: [all]
@@ -304,5 +335,6 @@ volumes:
   m2-db-data:
   m3-db-data:
   m6-db-data:
+  m4-db-data:
   m5-db-data:
   m7-db-data:
