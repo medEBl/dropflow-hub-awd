@@ -8,7 +8,7 @@ import java.util.List;
 
 // Message publie par M2 quand une commande Shopify / WooCommerce est importee (file m3.orders.imported).
 // Format exact de M2 : M2Events.ExternalOrderImported (Documentation/contracts/m2-integration-service.md).
-// merchantId n'est pas encore envoye par M2 (demande en cours) : en attendant, M3 utilise shopId.
+// merchantId est envoye par M2 ; il est vide si la boutique n'a pas de marchand : M3 utilise alors shopId.
 // Les champs inconnus sont ignores : M2 peut en ajouter sans casser M3.
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record ExternalOrderImportedEvent(
@@ -17,7 +17,7 @@ public record ExternalOrderImportedEvent(
         String source,                // "M2"
         String importedOrderId,
         String shopId,
-        String merchantId,            // facultatif tant que M2 ne l'envoie pas
+        String merchantId,            // facultatif : vide si la boutique M2 n'a pas de marchand
         String platform,              // SHOPIFY, WOOCOMMERCE...
         String externalOrderId,       // id de la commande sur la plateforme (cle anti-doublon avec platform)
         String customerName,
