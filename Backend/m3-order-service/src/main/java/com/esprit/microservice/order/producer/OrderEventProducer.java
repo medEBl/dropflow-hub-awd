@@ -30,7 +30,10 @@ public class OrderEventProducer {
         OrderItem first = order.getItems().isEmpty() ? null : order.getItems().get(0);
         OrderConfirmedEvent event = OrderConfirmedEvent.of(String.valueOf(order.getId()), order.getMerchantId(),
                 first == null ? null : first.getProductId(), first == null ? null : first.getVariantSku(),
-                order.getTotalAmount());
+                order.getTotalAmount(),
+                order.getItems().stream()
+                        .map(i -> new OrderConfirmedEvent.Item(i.getProductId(), i.getVariantSku(), i.getQuantity()))
+                        .toList());
         sendAfterCommit(RabbitMQConfig.ORDER_CONFIRMED_KEY, event.eventId(), event.event(), event);
     }
 

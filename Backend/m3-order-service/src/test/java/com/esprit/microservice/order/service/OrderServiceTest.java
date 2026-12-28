@@ -227,6 +227,65 @@ class OrderServiceTest {
         }
     }
 
+    // ---------- resultat de la livraison (messages de M4) ----------
+
+    @ParameterizedTest(name = "depuis {0}")
+    @EnumSource(OrderStatus.class)
+    @DisplayName("Colis livre : CONFIRMED devient CLOSED, une commande deja cloturee est ignoree, le reste est refuse")
+    void deliveredParcelClosesOnlyAConfirmedOrder(OrderStatus from) {
+        order.setStatus(from);
+
+        switch (from) {
+            case CONFIRMED -> {
+                assertThat(service.closeDelivered(ID)).isTrue();
+                assertThat(order.getStatus()).isEqualTo(OrderStatus.CLOSED);
+                assertThat(order.getHistory()).singleElement().satisfies(h -> assertThat(h.getChangedBy()).isEqualTo("M4"));
+            }
+            case CLOSED -> assertThat(service.closeDelivered(ID)).isFalse();
+            default -> assertThatThrownBy(() -> service.closeDelivered(ID)).isInstanceOf(ConflictException.class);
+        }
+        if (from != OrderStatus.CONFIRMED) {
+            assertThat(order.getStatus()).isEqualTo(from);
+            assertThat(order.getHistory()).isEmpty();
+        }
+        verifyNoInteractions(eventProducer);
+    }
+
+    @ParameterizedTest(name = "depuis {0}")
+    @EnumSource(OrderStatus.class)
+    @DisplayName("Livraison echouee : seule une commande CONFIRMED est annulee, et M1 rend le stock une seule fois")
+    void failedDeliveryCancelsOnlyAConfirmedOrder(OrderStatus from) {
+        order.setStatus(from);
+
+        switch (from) {
+            case CONFIRMED -> {
+                assertThat(service.cancelAfterFailedDelivery(ID, "Client absent")).isTrue();
+                assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+                assertThat(order.getNotes()).isEqualTo("Echec de livraison : Client absent");
+                assertThat(order.getHistory()).singleElement().satisfies(h -> assertThat(h.getChangedBy()).isEqualTo("M4"));
+                verify(eventProducer).publishOrderCancelled(order);
+            }
+            // CANCELLED = doublon ; CLOSED = colis de remplacement d'un echange (M6)
+            case CANCELLED, CLOSED -> assertThat(service.cancelAfterFailedDelivery(ID, "Client absent")).isFalse();
+            default -> assertThatThrownBy(() -> service.cancelAfterFailedDelivery(ID, "Client absent"))
+                    .isInstanceOf(ConflictException.class);
+        }
+        if (from != OrderStatus.CONFIRMED) {
+            assertThat(order.getStatus()).isEqualTo(from);
+            verifyNoInteractions(eventProducer);
+        }
+    }
+
+    @Test
+    @DisplayName("Raison de M4 tres longue (500 caracteres) : coupee a la taille de la colonne notes")
+    void longFailureReasonFitsInTheColumn() {
+        order.setStatus(OrderStatus.CONFIRMED);
+
+        service.cancelAfterFailedDelivery(ID, "x".repeat(500));
+
+        assertThat(order.getNotes()).hasSize(255);
+    }
+
     // ---------- visibilite par marchand ----------
 
     @Test

@@ -52,6 +52,9 @@ public class OrderService {
     // Nombre d'appels sans reponse avant de pouvoir annuler (regle de la spec)
     public static final int MAX_NO_ANSWER_ATTEMPTS = 3;
 
+    private static final String LOGISTICS_SERVICE = "M4";   // auteur ecrit dans l'historique pour les messages de M4
+    private static final int NOTES_MAX_LENGTH = 255;          // taille de la colonne orders.notes
+
     // Statuts dans lesquels une commande est encore "a appeler"
     private static final Set<OrderStatus> CALLABLE = Set.of(OrderStatus.PENDING_CALL, OrderStatus.TO_CALL_BACK);
 
@@ -256,12 +259,43 @@ public class OrderService {
     @Transactional
     public OrderResponse close(Long id, CloseRequest request) {
         Order order = findOrderForUpdate(id);
-        if (order.getStatus() != OrderStatus.CONFIRMED) {   // on ne cloture qu'une commande confirmee
-            throw new ConflictException("Cloture impossible : la commande " + id
-                    + " est au statut " + order.getStatus());
-        }
+        requireConfirmed(order, "Cloture");   // on ne cloture qu'une commande confirmee
         changeStatus(order, OrderStatus.CLOSED, request.agentId());
         return OrderMapper.toResponse(orderRepository.save(order));
+    }
+
+    // ---------- resultat de la livraison (messages de M4) ----------
+    // Ces deux methodes renvoient true si la commande a change, false s'il n'y a rien a faire (doublon...).
+    // Elles prennent le meme verrou que l'API : un clic sur "Cloturer" au meme moment ne pose pas de probleme.
+
+    // shipment.delivered : le colis est livre -> CLOSED
+    @Transactional
+    public boolean closeDelivered(Long id) {
+        Order order = findOrderForUpdate(id);
+        if (order.getStatus() == OrderStatus.CLOSED) {      // message recu deux fois, ou deja cloturee a la main
+            return false;
+        }
+        requireConfirmed(order, "Cloture");
+        changeStatus(order, OrderStatus.CLOSED, LOGISTICS_SERVICE);
+        orderRepository.save(order);
+        return true;
+    }
+
+    // shipment.failed : la livraison a echoue -> CANCELLED, et ORDER_CANCELLED demande a M1 de rendre le stock
+    @Transactional
+    public boolean cancelAfterFailedDelivery(Long id, String reason) {
+        Order order = findOrderForUpdate(id);
+        // CANCELLED : message recu deux fois, M1 a deja rendu le stock.
+        // CLOSED : la commande est deja livree, donc c'est le colis de remplacement d'un echange (M6) qui a echoue.
+        if (order.getStatus() == OrderStatus.CANCELLED || order.getStatus() == OrderStatus.CLOSED) {
+            return false;
+        }
+        requireConfirmed(order, "Annulation apres livraison");
+        String notes = "Echec de livraison : " + (reason == null || reason.isBlank() ? "raison inconnue" : reason.trim());
+        order.setNotes(notes.substring(0, Math.min(notes.length(), NOTES_MAX_LENGTH)));
+        changeStatus(order, OrderStatus.CANCELLED, LOGISTICS_SERVICE);
+        eventProducer.publishOrderCancelled(orderRepository.save(order));   // M1 (remise en stock) et M7
+        return true;
     }
 
     // ---------- methodes privees ----------
@@ -283,6 +317,13 @@ public class OrderService {
         if (!CALLABLE.contains(order.getStatus())) {
             throw new ConflictException("La commande " + order.getId()
                     + " est deja au statut " + order.getStatus());
+        }
+    }
+
+    private void requireConfirmed(Order order, String action) {
+        if (order.getStatus() != OrderStatus.CONFIRMED) {
+            throw new ConflictException(action + " impossible : la commande " + order.getId()
+                    + " est au statut " + order.getStatus());
         }
     }
 
