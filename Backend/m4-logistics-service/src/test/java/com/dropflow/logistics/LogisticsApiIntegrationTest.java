@@ -21,6 +21,7 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -54,7 +55,7 @@ class LogisticsApiIntegrationTest {
 
     private void receiveOrderConfirmed(long orderId, long deliveryTag) throws Exception {
         consumer.onOrderConfirmed(new OrderConfirmedEvent("ORDER_CONFIRMED", orderId, "merch_42", "prd_901",
-                "SKU-901-M", "sup_12", new BigDecimal("129.00")), channel, deliveryTag);
+                "SKU-901-M", "sup_12", new BigDecimal("129.00"), null), channel, deliveryTag);
     }
 
     private JsonNode json(String url) throws Exception {
@@ -131,7 +132,7 @@ class LogisticsApiIntegrationTest {
 
     @Test
     void invalidEventGoesToDeadLetterQueue() throws Exception {
-        consumer.onOrderConfirmed(new OrderConfirmedEvent("ORDER_CONFIRMED", null, null, null, null, null, null),
+        consumer.onOrderConfirmed(new OrderConfirmedEvent("ORDER_CONFIRMED", null, null, null, null, null, null, null),
                 channel, 9L);
         // NACK sans requeue : RabbitMQ le déplace dans m4.orders.confirmed.dlq (arguments x-dead-letter-* de la file)
         verify(channel).basicNack(9L, false, false);
@@ -230,6 +231,44 @@ class LogisticsApiIntegrationTest {
         assertThat(parcel.get("orderId").asLong()).isEqualTo(99L);
         assertThat(parcel.get("sku").asText()).isEqualTo("M3TEST-HOOD-BLK-M-3938");
         assertThat(parcel.get("codAmount").decimalValue()).isEqualByComparingTo("59.00");
+    }
+
+    @Test
+    void orderWithSeveralItemsKeepsEveryProductAndQuantity() throws Exception {
+        String body = """
+                {"event":"ORDER_CONFIRMED","source":"M3","orderId":"100","merchantId":"mrc_007","productId":"prd_1",
+                 "variantSku":"TSHIRT-L","codAmount":120.00,"items":[
+                   {"productId":"prd_1","variantSku":"TSHIRT-L","quantity":2},
+                   {"productId":"prd_2","variantSku":"MUG-BLK","quantity":3}]}""";
+        consumer.onOrderConfirmed(mapper.readValue(body, OrderConfirmedEvent.class), channel, 7L);
+        verify(channel).basicAck(7L, false);
+
+        JsonNode parcels = json("/api/logistics/parcels");
+        assertThat(parcels).hasSize(1); // le fetch join des articles ne doit pas dupliquer le colis
+        JsonNode items = parcels.get(0).get("items");
+        assertThat(items).hasSize(2);
+        assertThat(items.get(0).get("sku").asText()).isEqualTo("TSHIRT-L");
+        assertThat(items.get(0).get("quantity").asInt()).isEqualTo(2);
+        assertThat(items.get(1).get("sku").asText()).isEqualTo("MUG-BLK");
+        assertThat(items.get(1).get("quantity").asInt()).isEqualTo(3);
+        assertThat(json("/api/logistics/pickups").get(0).get("items")).hasSize(2);
+    }
+
+    @Test
+    void orderWithoutItemsKeepsTheFirstProduct() throws Exception {
+        receiveOrderConfirmed(101L, 8L);
+        JsonNode items = json("/api/logistics/parcels").get(0).get("items");
+        assertThat(items).hasSize(1);
+        assertThat(items.get(0).get("productId").asText()).isEqualTo("prd_901");
+        assertThat(items.get(0).get("quantity").isNull()).isTrue();
+    }
+
+    @Test
+    void orderItemWithoutQuantityGoesToDeadLetterQueue() throws Exception {
+        consumer.onOrderConfirmed(new OrderConfirmedEvent("ORDER_CONFIRMED", 102L, "mrc_007", "prd_1", "TSHIRT-L", null,
+                BigDecimal.TEN, List.of(new OrderConfirmedEvent.Item("prd_1", "TSHIRT-L", null))), channel, 9L);
+        verify(channel).basicNack(9L, false, false);
+        assertThat(json("/api/logistics/parcels")).isEmpty();
     }
 
     @Test

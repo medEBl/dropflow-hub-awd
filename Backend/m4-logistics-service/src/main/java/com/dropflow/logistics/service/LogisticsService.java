@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.List;
+import java.util.stream.Collectors;
 
 /**
  * Logique métier de M4. Chaque méthode publique = une transaction PostgreSQL.
@@ -63,12 +64,24 @@ public class LogisticsService {
             log.info("ORDER_CONFIRMED already processed for order {}", event.orderId());
             return false;
         }
-        Shipment shipment = Shipment.forOrder(event.orderId(), event.merchantId(), event.productId(),
-                event.variantSku(), event.codAmount());
+        Shipment shipment = Shipment.forOrder(event.orderId(), event.merchantId(), itemsOf(event), event.codAmount());
         shipment.schedulePickup(event.supplierId(), Instant.now());
         shipmentRepository.save(shipment);
         publishStatus(shipment, RabbitMQConfig.RK_SHIPMENT_STATUS_UPDATED, null);
         return true;
+    }
+
+    /** Tous les articles du message ; sans "items", seulement le premier (productId / variantSku), quantité inconnue. */
+    private static List<ShipmentItem> itemsOf(OrderConfirmedEvent event) {
+        if (event.items() == null || event.items().isEmpty()) {
+            return List.of(new ShipmentItem(event.productId(), event.variantSku(), null));
+        }
+        return event.items().stream().map(item -> {
+            if (item.variantSku() == null || item.variantSku().isBlank() || item.quantity() == null || item.quantity() < 1) {
+                throw new IllegalArgumentException("ORDER_CONFIRMED item without variantSku or quantity >= 1: " + item);
+            }
+            return new ShipmentItem(item.productId(), item.variantSku(), item.quantity());
+        }).toList();
     }
 
     /** EXCHANGE_APPROVED (M6) -> colis de remplacement. Renvoie false si déjà traité. */
@@ -205,15 +218,23 @@ public class LogisticsService {
                 N° de suivi   : %s
                 Transporteur  : %s
                 Commande      : %d
-                Produit       : %s
+                Contenu       : %s
                 Poids         : %d g
                 A encaisser   : %s TND
                 =================================================
                 """.formatted(s.getTrackingNumber(), s.getCarrier().getName(), s.getOrderId(),
-                s.getProductId(), s.getPackage().getWeightGrams(), s.getCodAmount());
+                contentOf(s), s.getPackage().getWeightGrams(), s.getCodAmount());
     }
 
     // ================================================================ utilitaires
+
+    /** "2 x TSHIRT-L, 1 x MUG" ; le SKU seul si la quantité est inconnue. */
+    private static String contentOf(Shipment s) {
+        return s.getItems().stream().map(i -> {
+            String name = i.getSku() != null ? i.getSku() : i.getProductId();
+            return i.getQuantity() != null ? i.getQuantity() + " x " + name : name;
+        }).collect(Collectors.joining(", "));
+    }
 
     private Shipment getShipment(Long id) {
         return shipmentRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Parcel", id));

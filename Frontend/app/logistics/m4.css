@@ -1,0 +1,53 @@
+/* M4 · Logistique : petits compléments au thème « Dock » de M2 (app/integrations/flow.css). Préfixe m4-. */
+
+/* Parcours : une case par étape, qui sert aussi de filtre */
+.m4-line { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); overflow: hidden; }
+.m4-stop { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 0.5em; padding: 1.5em 1.375em 1.25em; font: inherit; color: inherit; text-align: left; background: none; border: 0; border-right: 1px solid var(--df-line); cursor: pointer; transition: background-color 0.3s var(--df-ease); }
+.m4-stop:last-child { border-right: 0; }
+.m4-stop::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 0.25em; background: var(--c); opacity: 0.35; transition: opacity 0.3s var(--df-ease); }
+.m4-stop:hover, .m4-stop[aria-pressed="true"] { background: var(--df-n200); }
+.m4-stop:hover::before, .m4-stop[aria-pressed="true"]::before { opacity: 1; }
+.m4-stop:focus-visible { outline: 2px solid var(--df-accent); outline-offset: -2px; }
+.m4-stop__count { font-size: 2.25em; line-height: 1; font-weight: 700; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+.m4-stop__label { font-size: 0.875em; font-weight: 600; }
+@media (max-width: 991px) {
+  .m4-line { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .m4-stop:nth-child(3n) { border-right: 0; }
+  .m4-stop:nth-child(n + 4) { border-top: 1px solid var(--df-line); }
+}
+@media (max-width: 479px) {
+  .m4-stop { padding: 1.125em 0.75em 1em; }
+  .m4-stop__label { font-size: 0.75em; }
+}
+
+/* Liste */
+.m4-idlink { color: var(--df-accent-text); font-weight: 600; text-decoration: none; }
+.m4-idlink:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+.m4-pager { display: flex; align-items: center; justify-content: space-between; gap: 1em; padding: 1em 1.5em; border-top: 1px solid var(--df-line); }
+
+/* Fiche : étapes, paires clé / valeur */
+.m4-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.5em; }
+.m4-step { display: flex; flex-direction: column; gap: 0.375em; font-size: 0.875em; color: var(--df-muted); }
+.m4-step::before { content: ""; height: 0.4em; margin-bottom: 0.375em; border-radius: 999px; background: var(--df-line); }
+.m4-step.is--done, .m4-step.is--current { color: var(--df-text); }
+.m4-step.is--done::before { background: var(--df-ink); }
+.m4-step.is--current::before { background: var(--c); }
+.m4-step__name { font-weight: 600; }
+@media (max-width: 767px) {
+  .m4-steps { grid-template-columns: 1fr; gap: 0.875em; }
+  .m4-step { display: grid; grid-template-columns: 0.4em 1fr auto; align-items: center; gap: 0.875em; }
+  .m4-step::before { height: 1.75em; margin: 0; }
+}
+.m4-kv { display: grid; grid-template-columns: minmax(8em, max-content) 1fr; gap: 0.875em 1.5em; font-size: 0.9375em; margin: 0; }
+.m4-kv dt { color: var(--df-muted); }
+.m4-kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+
+.m4-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5em; }
+
+/* Bordereau : seul élément imprimé */
+.m4-label { margin: 0; padding: 1.5em; border: 1px dashed var(--df-line-strong); border-radius: 0.75em; background: var(--df-white); font-family: var(--font-df-mono), monospace; font-size: 0.8125em; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media print {
+  body * { visibility: hidden; }
+  .m4-label, .m4-label * { visibility: visible; }
+  .m4-label { position: fixed; inset: 0 auto auto 0; width: 100%; border: 0; font-size: 12pt; }
+}

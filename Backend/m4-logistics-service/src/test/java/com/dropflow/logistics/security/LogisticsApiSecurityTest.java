@@ -73,7 +73,7 @@ class LogisticsApiSecurityTest {
     }
 
     private static OrderConfirmedEvent order(long id, String merchantId) {
-        return new OrderConfirmedEvent("ORDER_CONFIRMED", id, merchantId, "prd_1", "SKU-1", null, new BigDecimal("50.00"));
+        return new OrderConfirmedEvent("ORDER_CONFIRMED", id, merchantId, "prd_1", "SKU-1", null, new BigDecimal("50.00"), null);
     }
 
     private long idOfOrder(long orderId) {

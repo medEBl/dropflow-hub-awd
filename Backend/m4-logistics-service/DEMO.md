@@ -58,7 +58,7 @@ Start-Service RabbitMQ
 ### A.2 Lancer les tests (IntelliJ)
 
 Panneau **Maven** (à droite) → `m4-logistics-service` → **Lifecycle** → double-clic sur **test**.
-Attendu : `Tests run: 29, Failures: 0, Errors: 0` puis `BUILD SUCCESS`.
+Attendu : `Tests run: 32, Failures: 0, Errors: 0` puis `BUILD SUCCESS`.
 
 > La ligne `ERROR … Event rejected to dead-letter queue` pendant les tests est **normale** : un test
 > envoie volontairement un message invalide.

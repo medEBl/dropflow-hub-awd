@@ -15,9 +15,10 @@ public interface ShipmentRepository extends JpaRepository<Shipment, Long> {
 
     boolean existsByTrackingNumber(String trackingNumber);
 
-    /** Filtres optionnels par statut et par marchand (null = tous) ; transporteur et colis chargés d'un coup (évite le N+1). */
+    /** Filtres optionnels par statut et par marchand (null = tous) ; transporteur, emballage et articles chargés d'un coup (évite le N+1). */
     @Query("""
             select s from Shipment s left join fetch s.carrier left join fetch s.packageInfo
+                left join fetch s.items
             where (:status is null or s.status = :status)
               and (:merchantId is null or s.merchantId = :merchantId)
             order by s.createdAt desc, s.id desc

@@ -6,6 +6,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 
 @Schema(description = "Colis (parcel) et son suivi")
 public record ShipmentResponse(
@@ -15,8 +16,9 @@ public record ShipmentResponse(
         @Schema(example = "ORDER") ShipmentType type,
         @Schema(example = "merch_42") String merchantId,
         @Schema(example = "prd_901") String productId,
-        @Schema(description = "SKU à expédier (variantSku de M3, replacementSku de M6)", example = "TSHIRT-L") String sku,
-        @Schema(description = "Quantité à expédier (échange M6)", example = "1") Integer quantity,
+        @Schema(description = "SKU du premier article (variantSku de M3, replacementSku de M6)", example = "TSHIRT-L") String sku,
+        @Schema(description = "Quantité du premier article", example = "1") Integer quantity,
+        @Schema(description = "Tout le contenu du colis") List<ItemResponse> items,
         @Schema(example = "IN_TRANSIT") ShipmentStatus status,
         @Schema(example = "TN-994812") String trackingNumber,
         @Schema(example = "Aramex Tunisie") String carrierName,
