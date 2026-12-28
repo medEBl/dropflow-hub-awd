@@ -1,6 +1,7 @@
 import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import Link from "next/link";
+import { LOGISTICS_ROLES } from "@/lib/m4";
 import { FINANCE_ROLES } from "@/lib/m5";
 import {
   ShieldAlert,
@@ -27,10 +28,11 @@ export default async function DashboardPage() {
 
   const { user, roles = [], error } = session;
   const isAdmin = roles.includes("ADMIN");
+  const canViewLogistics = roles.some((role) => LOGISTICS_ROLES.includes(role));
   const canViewFinance = roles.some((role) => FINANCE_ROLES.includes(role));
 
   return (
-    <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col">
+    <div className="min-h-screen shrink-0 bg-slate-900 text-slate-100 flex flex-col">
       {/* Barre de navigation supérieure */}
       <header className="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
@@ -327,6 +329,32 @@ export default async function DashboardPage() {
                 </Link>
               </div>
             </div>
+
+            {/* Carte Logistique : M4 — Colis & livraisons */}
+            {canViewLogistics && (
+              <div className="p-5 rounded-2xl bg-slate-800/80 border border-slate-700/70 hover:border-brand-500/50 transition flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between mb-3">
+                    <span className="px-2 py-0.5 text-[11px] font-semibold rounded bg-sky-500/20 text-sky-300 border border-sky-500/30">
+                      LOGISTICS / AGENT / MERCHANT / ADMIN
+                    </span>
+                  </div>
+                  <h3 className="text-base font-bold text-white">Logistique & Livraisons</h3>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Colis des commandes confirmées et des échanges : collecte chez le fournisseur, emballage, bordereau, expédition et livraison.
+                  </p>
+                </div>
+                <div className="mt-4 pt-4 border-t border-slate-700/50">
+                  <Link
+                    href="/logistics"
+                    className="inline-flex items-center justify-between w-full px-3 py-2 rounded-xl text-xs font-medium bg-brand-600 hover:bg-brand-500 text-white shadow-md shadow-brand-600/20 transition"
+                  >
+                    <span>Ouvrir la logistique (M4)</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </Link>
+                </div>
+              </div>
+            )}
 
             {/* Carte Finances : M5 — wallets, payouts et commissions */}
             {canViewFinance && (
