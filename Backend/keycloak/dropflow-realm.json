@@ -30,6 +30,10 @@
         "description": "Supplier (alias FOURNISSEUR)"
       },
       {
+        "name": "FINANCE_AGENT",
+        "description": "Financial agent: approves payouts (M5), reads orders (M3)"
+      },
+      {
         "name": "SERVICE",
         "description": "Service-to-service calls"
       }
@@ -152,6 +156,16 @@
       "serviceAccountsEnabled": true,
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": false
+    },
+    {
+      "clientId": "m5-transaction-service",
+      "name": "M5 transactions-service (service-to-service calls to M3 and M1)",
+      "publicClient": false,
+      "secret": "m5-transaction-service-secret",
+      "clientAuthenticatorType": "client-secret",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false
     }
   ],
   "users": [
@@ -228,6 +242,25 @@
       ],
       "realmRoles": [
         "SUPPORT",
+        "default-roles-dropflow"
+      ]
+    },
+    {
+      "username": "finance1",
+      "enabled": true,
+      "email": "finance1@dropflow.local",
+      "emailVerified": true,
+      "firstName": "Fares",
+      "lastName": "Finance",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "finance1",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "FINANCE_AGENT",
         "default-roles-dropflow"
       ]
     },
@@ -316,6 +349,15 @@
       "username": "service-account-m3-order-service",
       "enabled": true,
       "serviceAccountClientId": "m3-order-service",
+      "realmRoles": [
+        "SERVICE",
+        "default-roles-dropflow"
+      ]
+    },
+    {
+      "username": "service-account-m5-transaction-service",
+      "enabled": true,
+      "serviceAccountClientId": "m5-transaction-service",
       "realmRoles": [
         "SERVICE",
         "default-roles-dropflow"

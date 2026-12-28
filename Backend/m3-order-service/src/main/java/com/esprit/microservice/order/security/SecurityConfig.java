@@ -31,6 +31,8 @@ public class SecurityConfig {
     static final String MERCHANT = "MERCHANT";         // e-commercant
     static final String LOGISTICS = "LOGISTICS";       // logistique (livraison)
     static final String SUPPORT = "SUPPORT";
+    static final String FINANCE_AGENT = "FINANCE_AGENT"; // agent financier (M5), lecture seule ici
+    static final String SERVICE = "SERVICE";             // appels entre services : M5 lit la commande livree
 
     // Accessibles sans token : Swagger, sante et infos du service
     private static final String[] PUBLIC = {
@@ -64,7 +66,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/orders").hasAnyRole(MERCHANT, AGENT, ADMIN)
                 // Lecture (liste, detail, historique) ; M6 appelle GET /api/orders/{id} avec le token de son utilisateur
                 .requestMatchers(HttpMethod.GET, "/api/orders", "/api/orders/**")
-                        .hasAnyRole(AGENT, ADMIN, SUPPORT, MERCHANT, LOGISTICS)
+                        .hasAnyRole(AGENT, ADMIN, SUPPORT, MERCHANT, LOGISTICS, FINANCE_AGENT, SERVICE)
                 .anyRequest().denyAll())
             .oauth2ResourceServer(oauth -> oauth
                     .jwt(jwt -> jwt.jwtAuthenticationConverter(SecurityConfig::toAuthentication))

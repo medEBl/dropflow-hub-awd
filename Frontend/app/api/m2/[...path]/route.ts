@@ -1,4 +1,4 @@
-import { auth } from "@/auth";
+import { getServerAuthContext, withAuthCookies } from "@/lib/server/keycloak-session";
 import { NextRequest, NextResponse } from "next/server";
 
 /**
@@ -16,8 +16,8 @@ const FORWARDED_HEADERS = ["content-type", "x-shopify-hmac-sha256", "x-wc-webhoo
 
 export const dynamic = "force-dynamic";
 
-async function relay(req: NextRequest, { params }: { params: { path: string[] } }) {
-  const path = params.path.join("/");
+async function relay(req: NextRequest, { params }: { params: Promise<{ path: string[] }> }) {
+  const path = (await params).path.join("/");
   if (!ALLOWED.test(path)) {
     return NextResponse.json({ title: "Route non relayée", status: 404 }, { status: 404 });
   }
@@ -28,12 +28,17 @@ async function relay(req: NextRequest, { params }: { params: { path: string[] } 
     if (value) headers.set(name, value);
   });
 
+  let sessionCookies: string[] = [];
   if (!AUTH_DISABLED) {
-    const session = await auth();
-    if (!session?.user || !session.accessToken) {
-      return NextResponse.json({ title: "Non authentifié", detail: "Session expirée : reconnectez-vous.", status: 401 }, { status: 401 });
+    const authContext = await getServerAuthContext(req);
+    if (!authContext.session?.user || !authContext.accessToken) {
+      return withAuthCookies(
+        NextResponse.json({ title: "Non authentifié", detail: "Session expirée : reconnectez-vous.", status: 401 }, { status: 401 }),
+        authContext.setCookies
+      );
     }
-    headers.set("Authorization", `Bearer ${session.accessToken}`);
+    headers.set("Authorization", `Bearer ${authContext.accessToken}`);
+    sessionCookies = authContext.setCookies;
   }
 
   const hasBody = req.method !== "GET" && req.method !== "HEAD";
@@ -46,16 +51,16 @@ async function relay(req: NextRequest, { params }: { params: { path: string[] } 
       cache: "no-store",
     });
   } catch {
-    return NextResponse.json(
+    return withAuthCookies(NextResponse.json(
       { title: "Gateway injoignable", detail: `Impossible de joindre l'API Gateway (${GATEWAY}). Les services sont-ils démarrés ?`, status: 502 },
       { status: 502 }
-    );
+    ), sessionCookies);
   }
 
-  return new NextResponse(upstream.status === 204 ? null : await upstream.text(), {
+  return withAuthCookies(new NextResponse(upstream.status === 204 ? null : await upstream.text(), {
     status: upstream.status,
     headers: { "Content-Type": upstream.headers.get("content-type") ?? "application/json" },
-  });
+  }), sessionCookies);
 }
 
 export { relay as GET, relay as POST, relay as PATCH };

@@ -133,7 +133,7 @@ sequenceDiagram
 1. **`auth.ts` :** Configuration d'Auth.js v5 avec le fournisseur Keycloak :
    - `jwt` callback : extrait `accessToken`, `refreshToken`, `expiresAt`, et parse les rôles depuis `realm_access.roles` du payload JWT.
    - **Rafraîchissement automatique :** Dès que le jeton arrive à expiration (avec marge de sécurité de 10s), une requête POST vers le `token_endpoint` de Keycloak avec `grant_type: refresh_token` renouvelle le jeton de manière transparente sans déconnecter l'utilisateur.
-   - `session` callback : expose `session.accessToken`, `session.roles` et `session.error`.
+   - `session` callback : expose `session.roles`, `session.user.id`, `session.user.username` et `session.error`. Le jeton d'accès n'est jamais envoyé au navigateur : les relais `/api/mX` le lisent côté serveur via `lib/server/keycloak-session.ts`.
 2. **`middleware.ts` :** Intercepte chaque requête vers les routes applicatives :
    - Redirige les utilisateurs non authentifiés vers `/login`.
    - Redirige les utilisateurs déjà authentifiés depuis `/login` vers `/dashboard`.

@@ -1,5 +1,5 @@
-import { auth } from "@/auth";
 import { NextRequest, NextResponse } from "next/server";
+import { getServerAuthContext, withAuthCookies } from "@/lib/server/keycloak-session";
 
 /**
  * Relais vers l'API de M7 (support-service), même principe que /api/m2 :
@@ -16,19 +16,24 @@ const ALLOWED = /^(support|events)(\/|$)/;
 
 export const dynamic = "force-dynamic";
 
-async function relay(req: NextRequest, { params }: { params: { path: string[] } }) {
-  const path = params.path.join("/");
+async function relay(req: NextRequest, { params }: { params: Promise<{ path: string[] }> }) {
+  const path = (await params).path.join("/");
   if (!ALLOWED.test(path)) {
     return NextResponse.json({ title: "Route non relayée", status: 404 }, { status: 404 });
   }
 
   const headers = new Headers({ "Content-Type": "application/json" });
+  let sessionCookies: string[] = [];
   if (!AUTH_DISABLED) {
-    const session = await auth();
-    if (!session?.user || !session.accessToken) {
-      return NextResponse.json({ title: "Non authentifié", detail: "Session expirée : reconnectez-vous.", status: 401 }, { status: 401 });
+    const authContext = await getServerAuthContext(req);
+    if (!authContext.session?.user || !authContext.accessToken) {
+      return withAuthCookies(
+        NextResponse.json({ title: "Non authentifié", detail: "Session expirée : reconnectez-vous.", status: 401 }, { status: 401 }),
+        authContext.setCookies
+      );
     }
-    headers.set("Authorization", `Bearer ${session.accessToken}`);
+    headers.set("Authorization", `Bearer ${authContext.accessToken}`);
+    sessionCookies = authContext.setCookies;
   }
 
   const hasBody = req.method !== "GET" && req.method !== "HEAD";
@@ -41,16 +46,16 @@ async function relay(req: NextRequest, { params }: { params: { path: string[] } 
       cache: "no-store",
     });
   } catch {
-    return NextResponse.json(
+    return withAuthCookies(NextResponse.json(
       { title: "Service injoignable", detail: `Impossible de joindre M7 (${TARGET}). Le service est-il démarré ?`, status: 502 },
       { status: 502 }
-    );
+    ), sessionCookies);
   }
 
-  return new NextResponse(upstream.status === 204 ? null : await upstream.text(), {
+  return withAuthCookies(new NextResponse(upstream.status === 204 ? null : await upstream.text(), {
     status: upstream.status,
     headers: { "Content-Type": upstream.headers.get("content-type") ?? "application/json" },
-  });
+  }), sessionCookies);
 }
 
 export { relay as GET, relay as POST, relay as PUT };

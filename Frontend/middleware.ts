@@ -30,8 +30,8 @@ const authMiddleware = auth((req) => {
     return NextResponse.redirect(new URL("/dashboard", nextUrl));
   }
 
-  // 2. Relais M1 / M2 / M3 / M6 / M7 : réponse JSON 401 plutôt qu'une redirection HTML vers /login
-  if (!isLoggedIn && ["/api/m1", "/api/m2", "/api/m3", "/api/m6", "/api/m7"].some((prefix) => nextUrl.pathname.startsWith(prefix))) {
+  // 2. Relais M1 / M2 / M3 / M5 / M6 / M7 : réponse JSON 401 plutôt qu'une redirection HTML vers /login
+  if (!isLoggedIn && ["/api/m1", "/api/m2", "/api/m3", "/api/m5", "/api/m6", "/api/m7"].some((prefix) => nextUrl.pathname.startsWith(prefix))) {
     return NextResponse.json({ title: "Non authentifié", detail: "Session expirée : reconnectez-vous.", status: 401 }, { status: 401 });
   }
 

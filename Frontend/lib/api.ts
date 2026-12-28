@@ -1,4 +1,4 @@
-import { auth } from "@/auth";
+import { getServerAuthContextFromHeaders } from "@/lib/server/keycloak-session";
 
 const GATEWAY_BASE_URL =
   process.env.NEXT_PUBLIC_GATEWAY_URL || "http://localhost:8080";
@@ -19,14 +19,9 @@ export async function apiFetch<T = unknown>(
 
   let accessToken = providedToken;
 
-  // Récupération automatique du jeton de session côté serveur (Server Components / Server Actions)
+  // Le jeton est extrait de la session Auth.js chiffrée uniquement côté serveur.
   if (!accessToken && typeof window === "undefined") {
-    try {
-      const session = await auth();
-      accessToken = session?.accessToken;
-    } catch {
-      // Pas de session disponible dans ce contexte
-    }
+    accessToken = (await getServerAuthContextFromHeaders()).accessToken;
   }
 
   const url = endpoint.startsWith("http")

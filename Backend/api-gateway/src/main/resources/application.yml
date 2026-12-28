@@ -32,7 +32,7 @@ spring:
             - id: m5-transactions
               uri: lb://transactions-service
               predicates:
-                - Path=/api/wallets/**,/api/settlements/**,/api/payouts/**
+                - Path=/api/transactions/**,/api/settlements/**,/api/wallets/**,/api/payouts/**
             - id: m6-echanges
               uri: lb://echanges-service
               predicates:
