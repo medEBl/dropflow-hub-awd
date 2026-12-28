@@ -115,7 +115,7 @@ m2-integration-service/demo/stop-local.sh
 Le profil **`local`** de M2 utilise H2 et désactive Keycloak (pratique pour la démonstration) ; sans ce profil, M2 utilise
 PostgreSQL (`m2-db`, port 5437) et Keycloak (`http://localhost:8180/realms/dropflow`, client `m2-integration-service`).
 Tant que le vrai M1 n'est pas dans le dépôt, `demo/M1ContractSimulator.java` imite **seulement** son contrat
-`GET /api/products/sku/{sku}` et s'enregistre dans Eureka sous le nom `m1-product-service`.
+`GET /api/products/sku/{sku}` et s'enregistre dans Eureka sous le nom `produits-service`.
 
 ### Démontrer la résilience (M1 en panne)
 

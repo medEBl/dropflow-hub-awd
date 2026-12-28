@@ -3,6 +3,12 @@ import Keycloak from "next-auth/providers/keycloak";
 import type { NextAuthConfig } from "next-auth";
 import type { JWT } from "next-auth/jwt";
 
+/** Identifiants métier publics du jeton Keycloak : seuls ces champs sont exposés à la session, jamais le jeton. */
+function businessIds(payload: Record<string, unknown>) {
+  const text = (value: unknown) => (typeof value === "string" && value ? value : undefined);
+  return { merchantId: text(payload.merchant_id), supplierId: text(payload.supplier_id) };
+}
+
 async function refreshAccessToken(token: JWT): Promise<JWT> {
   try {
     const issuer = process.env.AUTH_KEYCLOAK_ISSUER;
@@ -34,6 +40,7 @@ async function refreshAccessToken(token: JWT): Promise<JWT> {
     // Parse public identity metadata from the refreshed Keycloak access token.
     let roles = token.roles || [];
     let preferredUsername = token.preferredUsername;
+    let ids = { merchantId: token.merchantId, supplierId: token.supplierId };
     if (refreshedTokens.access_token) {
       try {
         const payloadBase64 = refreshedTokens.access_token.split(".")[1];
@@ -48,6 +55,7 @@ async function refreshAccessToken(token: JWT): Promise<JWT> {
         if (typeof payload.preferred_username === "string") {
           preferredUsername = payload.preferred_username;
         }
+        ids = businessIds(payload);
       } catch {
         // Keep current identity metadata if the refreshed token cannot be decoded.
       }
@@ -59,6 +67,7 @@ async function refreshAccessToken(token: JWT): Promise<JWT> {
       refreshToken: refreshedTokens.refresh_token ?? token.refreshToken,
       expiresAt: Math.floor(Date.now() / 1000) + (refreshedTokens.expires_in ?? 300),
       preferredUsername,
+      ...ids,
       roles,
       error: undefined,
     };
@@ -98,6 +107,7 @@ export const authConfig: NextAuthConfig = {
       if (account) {
         let extractedRoles: string[] = [];
         let preferredUsername: string | undefined;
+        let ids: ReturnType<typeof businessIds> = { merchantId: undefined, supplierId: undefined };
 
         // Lecture depuis le jeton d'accès JWT (realm_access.roles)
         if (account.access_token) {
@@ -112,6 +122,7 @@ export const authConfig: NextAuthConfig = {
               if (typeof decoded.preferred_username === "string") {
                 preferredUsername = decoded.preferred_username;
               }
+              ids = businessIds(decoded);
             }
           } catch {
             // Ignorer si le décodage échoue
@@ -146,6 +157,7 @@ export const authConfig: NextAuthConfig = {
           refreshToken: account.refresh_token,
           expiresAt: account.expires_at ?? Math.floor(Date.now() / 1000) + 300,
           preferredUsername,
+          ...ids,
           roles: domainRoles.length > 0 ? domainRoles : extractedRoles,
         };
       }
@@ -170,6 +182,8 @@ export const authConfig: NextAuthConfig = {
         session.user.username = typeof token.preferredUsername === "string"
           ? token.preferredUsername
           : undefined;
+        session.user.merchantId = token.merchantId;
+        session.user.supplierId = token.supplierId;
         session.user.roles = token.roles || [];
       }
 

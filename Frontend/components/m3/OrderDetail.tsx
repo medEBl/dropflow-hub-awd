@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { PackageCheck, PhoneCall } from "lucide-react";
 import { RollLabel, useEnter } from "@/components/m2/motion";
-import { dateTime, EmptyState, ErrorBanner, Skeleton, Toast, type ToastMsg } from "@/components/m2/ui";
+import { dateTime, EmptyState, Skeleton, Toast, type ToastMsg } from "@/components/m2/ui";
 import {
   CALLABLE,
   can,
@@ -16,7 +16,7 @@ import {
   type HistoryLine,
   type Order,
 } from "@/lib/m3";
-import { ConfirmDialog, OrderStatusBadge, tnd } from "./ui";
+import { ConfirmDialog, LoadError, OrderStatusBadge, tnd } from "./ui";
 
 type Tab = "details" | "calls" | "history";
 const TABS: { id: Tab; label: string }[] = [
@@ -56,6 +56,11 @@ export default function OrderDetail({ id, roles }: { id: string; roles: string[]
       setClosing(false);
       await load();
     } catch (e) {
+      if (e instanceof M3Error && e.status === 401) {
+        setClosing(false);
+        setError(e.message); // session expirée : le bandeau propose de se reconnecter
+        return;
+      }
       setToast({ kind: "error", text: e instanceof Error ? e.message : "Erreur inattendue" });
     } finally {
       setBusy(false);
@@ -76,7 +81,7 @@ export default function OrderDetail({ id, roles }: { id: string; roles: string[]
         <span className="df-mono">#{id}</span>
       </nav>
 
-      {error && <ErrorBanner message={error} onRetry={load} />}
+      {error && <LoadError message={error} onRetry={load} />}
       {!order && !error && <Skeleton className="h-[24em]" />}
 
       {order && (
@@ -332,7 +337,7 @@ function History({ id, status }: { id: number; status: string }) {
     load();
   }, [load, status]);
 
-  if (error) return <ErrorBanner message={error} onRetry={load} />;
+  if (error) return <LoadError message={error} onRetry={load} />;
   if (!lines) return <Skeleton className="h-[8em]" />;
   return (
     <ol className="m3-timeline">

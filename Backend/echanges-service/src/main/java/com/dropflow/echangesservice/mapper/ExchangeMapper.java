@@ -7,6 +7,7 @@ import com.dropflow.echangesservice.dto.InspectionRequest;
 import com.dropflow.echangesservice.dto.InspectionResponse;
 import com.dropflow.echangesservice.entity.ExchangeRequest;
 import com.dropflow.echangesservice.entity.ReturnInspection;
+import com.dropflow.echangesservice.integration.Skus;
 import org.springframework.stereotype.Component;
 
 /**
@@ -20,6 +21,7 @@ public class ExchangeMapper {
         ExchangeRequest entity = new ExchangeRequest();
         entity.setOrderId(dto.orderId().trim());
         entity.setProductId(dto.productId().trim());
+        entity.setReturnedSku(Skus.normalize(dto.returnedSku()));
         entity.setMerchantId(dto.merchantId().trim());
         entity.setRequestedBy(dto.requestedBy().trim());
         entity.setReason(dto.reason());
@@ -46,12 +48,14 @@ public class ExchangeMapper {
                 entity.getId(),
                 entity.getOrderId(),
                 entity.getProductId(),
+                entity.getReturnedSku(),
                 entity.getMerchantId(),
                 entity.getRequestedBy(),
                 entity.getReason(),
                 entity.getDescription(),
                 entity.getQuantity(),
                 entity.getReplacementProductId(),
+                entity.getReplacementSku(),
                 entity.getStatus(),
                 entity.getOrderVerification(),
                 entity.getDecidedBy(),

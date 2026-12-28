@@ -74,9 +74,11 @@ export function useIntro<T extends HTMLElement = HTMLDivElement>(from: gsap.Twee
   useLayoutEffect(() => {
     setup();
     if (!el.current || reduced()) return;
-    const tween = gsap.from(el.current, { duration: 0.7, ease: "flow", clearProps: "opacity,transform", ...from });
+    const tween = gsap.from(el.current, { duration: 0.7, ease: "flow", clearProps: "opacity,visibility,transform", ...from });
     return () => {
-      tween.kill();
+      // revert() et non kill() : en StrictMode (dev) l'effet est rejoué ; kill() laisserait l'élément
+      // à l'état « from » (autoAlpha: 0 → visibility: hidden), et le 2e passage animerait de caché vers caché.
+      tween.revert();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -261,7 +263,7 @@ export function ShellEffects() {
     let magnet: HTMLElement | null = null;
     const onMove = (e: PointerEvent) => {
       const target = e.target as Element | null;
-      const card = target?.closest?.<HTMLElement>(".df-card");
+      const card = target?.closest?.<HTMLElement>(".df-card, .df-stage");
       if (card) {
         const r = card.getBoundingClientRect();
         card.style.setProperty("--mx", `${e.clientX - r.left}px`);

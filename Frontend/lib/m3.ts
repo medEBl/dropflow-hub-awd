@@ -105,6 +105,8 @@ export const can = {
   /** File d'appels, appel, confirmation, annulation. */
   call: (roles: string[]) => has(roles, "AGENT", "ADMIN"),
   close: (roles: string[]) => has(roles, "LOGISTICS", "ADMIN"),
+  /** Le personnel voit tous les marchands ; un marchand seul ne voit et ne crée que ses commandes (règle de M3). */
+  allMerchants: (roles: string[]) => has(roles, "AGENT", "ADMIN", "SUPPORT", "LOGISTICS"),
 };
 
 /** Rôles M3 pour le contrôle d'accès des pages (middleware). */
@@ -112,6 +114,9 @@ export const ORDER_ROLES = ["AGENT", "ADMIN", "SUPPORT", "MERCHANT", "LOGISTICS"
 export const CALL_CENTER_ROLES = ["AGENT", "ADMIN", "AGENT_CONFIRMATION"];
 
 // ---- Appels ----
+/** Tout 401 : le site garde son cookie 30 jours, mais Keycloak ferme la session bien avant (voir ui.tsx, LoadError). */
+export const SESSION_EXPIRED = "Votre session a expiré. Reconnectez-vous pour continuer.";
+
 export class M3Error extends Error {
   constructor(
     public status: number,
@@ -140,6 +145,7 @@ export async function m3<T>(path: string, init: RequestInit = {}): Promise<T> {
     ...init,
     headers: { "Content-Type": "application/json", ...init.headers },
   });
+  if (res.status === 401) throw new M3Error(401, SESSION_EXPIRED);
   const body = parseBody(await res.text());
   if (!res.ok) {
     const problem = (typeof body === "object" && body ? body : {}) as {

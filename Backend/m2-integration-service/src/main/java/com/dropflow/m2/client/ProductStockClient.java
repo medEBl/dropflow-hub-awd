@@ -9,11 +9,12 @@ import org.springframework.web.bind.annotation.PathVariable;
 
 /**
  * Appel synchrone M2 → M1 (Product &amp; Stock Service), résolu par son nom Eureka : aucune URL ni port en dur.
+ * M1 (projet m1-product-service) s'enregistre dans Eureka sous « produits-service », comme la route de la Gateway.
  * Contrat de M1 (README §8.1) : GET /api/products/sku/{sku}, jeton client_credentials portant le rôle SERVICE.
  * dismiss404 : un SKU inconnu (404 SKU_NOT_FOUND) donne Optional.empty() — c'est un résultat métier,
  * pas une panne, donc il ne déclenche ni le circuit breaker ni les nouvelles tentatives.
  */
-@FeignClient(name = "m1-product-service", dismiss404 = true,
+@FeignClient(name = "produits-service", dismiss404 = true,
         configuration = ProductStockClientConfig.class, fallbackFactory = ProductStockClientFallbackFactory.class)
 public interface ProductStockClient {
 

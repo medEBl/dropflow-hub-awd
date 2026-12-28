@@ -6,6 +6,8 @@ declare module "next-auth" {
     user: {
       id?: string;
       username?: string;
+      merchantId?: string;
+      supplierId?: string;
       roles: string[];
     } & DefaultSession["user"];
     roles: string[];
@@ -23,6 +25,8 @@ declare module "next-auth/jwt" {
     refreshToken?: string;
     expiresAt?: number;
     preferredUsername?: string;
+    merchantId?: string;
+    supplierId?: string;
     roles: string[];
     error?: "RefreshTokenError" | string;
   }

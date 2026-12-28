@@ -33,7 +33,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Full path to a real RabbitMQ (Docker, via Testcontainers): HTTP call, database commit, message on
- * {@code dropflow.exchanges}, read back from a queue bound like a consumer would. Skipped when Docker is not running.
+ * {@code dropflow.events.topic}, read back from a queue bound like a consumer would. Skipped when Docker is not running.
  * Uses the "mock" profile so the M3/M1 checks answer locally.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.DEFINED_PORT, properties = "server.port=18187")
@@ -68,6 +68,8 @@ class RabbitEventsIntegrationTest {
     @BeforeEach
     void bindQueueAndClean() {
         repository.deleteAll();
+        // The name is written out on purpose: M1, M2 and M3 use this exact exchange
+        assertThat(exchangesTopic.getName()).isEqualTo("dropflow.events.topic");
         Queue queue = new Queue(QUEUE, true, false, false); // RabbitMQ 4 refuses transient shared queues
         admin.declareQueue(queue);
         admin.declareBinding(BindingBuilder.bind(queue).to(exchangesTopic).with("exchange.#"));

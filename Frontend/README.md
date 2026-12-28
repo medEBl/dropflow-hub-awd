@@ -69,15 +69,15 @@ Pour le rapport de validation et la documentation projet, voici les captures rec
 
 Chaque utilisateur est initialisé avec un mot de passe dev non temporaire et le rôle correspondant inclus dans `realm_access.roles` :
 
-| Rôle | Email / Identifiant | Mot de passe | Périmètre fonctionnel |
+| Rôle | Identifiant | Mot de passe | Périmètre fonctionnel |
 | :--- | :--- | :--- | :--- |
-| **`ADMIN`** | `admin@dropflow.com` | `admin123` | Accès complet, supervision microservices, `/admin` |
-| **`ECOMMERCANT`** | `ecom@dropflow.com` | `ecom123` | Gestion des ventes, catalogue, commandes |
-| **`FOURNISSEUR`** | `fournisseur@dropflow.com` | `fournisseur123` | Gestion des stocks, approvisionnements |
-| **`AGENT_CONFIRMATION`** | `confirmation@dropflow.com` | `confirm123` | Validation téléphonique et contrôle des commandes |
-| **`AGENT_LOGISTIQUE`** | `logistique@dropflow.com` | `logistics123` | Préparation colis, expéditions entrepôt |
-| **`AGENT_FINANCIER`** | `financier@dropflow.com` | `finance123` | Suivi des règlements et facturation |
-| **`AGENT_SUPPORT`** | `support@dropflow.com` | `support123` | Gestion des tickets, litiges et réclamations |
+| **`ADMIN`** | `admin1` | `admin1` | Accès complet, `/admin`, approbation des échanges |
+| **`AGENT`** | `agent1` | `agent1` | Saisie et confirmation des commandes, demandes d'échange |
+| **`LOGISTICS`** | `logistic1` | `logistic1` | Clôture des commandes livrées, inspection des retours |
+| **`SUPPORT`** | `support1` | `support1` | Suivi des commandes et des demandes d'échange |
+| **`MERCHANT`** | `merchant1` | `merchant1` | Produits, boutiques, commandes et échanges de `mrc_007` |
+| **`MERCHANT`** | `merchant2` | `merchant2` | Même périmètre pour `mrc_008` |
+| **`SUPPLIER`** | `supplier1` | `supplier1` | Catalogue et stock du fournisseur `sup_001` |
 
 ---
 
@@ -269,6 +269,23 @@ npm run dev          # .env.local : variables de .env.example + M6_API_URL=http:
 ```
 
 Contrat de l'API : `Documentation/contracts/m6.md`.
+
+---
+
+## Espace M7 — Conseil marketing (`/support`) & Journal des événements (`/events`)
+
+Écrans du support-service (M7) : les marchands demandent conseil sur une publicité, le support répond ; l'administrateur
+voit tous les événements que M1 à M6 publient sur RabbitMQ, avec un compteur par microservice et l'histoire d'une commande.
+
+| Rôle (realm `dropflow`) | Ce qu'il voit / fait |
+| :--- | :--- |
+| `MERCHANT` | ouvrir un ticket, lire les réponses, le fermer (uniquement **ses** tickets) |
+| `SUPPORT` | voir tous les tickets, répondre, fermer |
+| `ADMIN` | tout, dont le journal `/events` |
+
+La route `app/api/m7/[...path]` relaie `/api/support/**` et `/api/events/**` vers la Gateway en ajoutant le jeton Keycloak,
+ou vers M7 en direct avec `M7_API_URL=http://localhost:8087`. Fichiers : `lib/m7.ts`, `app/support/**`, `app/events/**`,
+`components/m7/**`. Contrat de l'API : `Documentation/contracts/m7.md`.
 
 ## Espace M1 — Produits & Stock (`/products`)
 

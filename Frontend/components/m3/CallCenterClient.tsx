@@ -4,9 +4,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Ban, CheckCircle2, Headset, Loader2, Phone, PhoneIncoming, PhoneMissed, PhoneOff } from "lucide-react";
 import { RollLabel, useEnter, useFlipPill } from "@/components/m2/motion";
-import { EmptyState, ErrorBanner, PageHeader, Skeleton, Toast, timeAgo, type ToastMsg } from "@/components/m2/ui";
+import { EmptyState, PageHeader, Skeleton, Toast, timeAgo, type ToastMsg } from "@/components/m2/ui";
 import { CALLABLE, M3Error, MAX_NO_ANSWER, orders, OUTCOME_LABEL, STATUS_META, type CallOutcome, type Order, type OrderStatus } from "@/lib/m3";
-import { Field, OrderStatusBadge, Pager, tnd } from "./ui";
+import { Field, LoadError, OrderStatusBadge, Pager, tnd } from "./ui";
 
 const PAGE_SIZE = 10;
 
@@ -299,7 +299,7 @@ export default function CallCenterClient({ me, initialOrderId }: { roles: string
           </div>
         </div>
 
-        {queueError && <ErrorBanner message={queueError} onRetry={loadQueue} />}
+        {queueError && <LoadError message={queueError} onRetry={loadQueue} />}
 
         <div className="df-card overflow-hidden">
           {queue === null && !queueError && (

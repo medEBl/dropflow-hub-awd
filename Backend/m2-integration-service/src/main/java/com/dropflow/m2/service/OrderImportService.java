@@ -45,7 +45,8 @@ public class OrderImportService {
 
     private static final Logger log = LoggerFactory.getLogger(OrderImportService.class);
 
-    private record Snapshot(UUID rawOrderId, UUID shopId, Platform platform, String externalOrderId, String payload) {
+    private record Snapshot(UUID rawOrderId, UUID shopId, String merchantId, Platform platform, String externalOrderId,
+                            String payload) {
     }
 
     private final RawOrderRepository rawOrderRepository;
@@ -156,7 +157,8 @@ public class OrderImportService {
             return null;
         }
         raw.incrementAttempts();
-        return new Snapshot(raw.getId(), raw.getShop().getId(), raw.getShop().getPlatform(), raw.getExternalOrderId(), raw.getPayload());
+        return new Snapshot(raw.getId(), raw.getShop().getId(), raw.getShop().getMerchantId(), raw.getShop().getPlatform(),
+                raw.getExternalOrderId(), raw.getPayload());
     }
 
     private NormalizedOrder normalize(Snapshot snapshot) {
@@ -212,7 +214,8 @@ public class OrderImportService {
     private static M2Events.ExternalOrderImported toEvent(Snapshot snapshot, NormalizedOrder order, Map<String, CatalogMatch> catalog) {
         return new M2Events.ExternalOrderImported(
                 M2Events.newEventId(), M2Events.EXTERNAL_ORDER_IMPORTED, M2Events.SOURCE,
-                snapshot.rawOrderId().toString(), snapshot.shopId().toString(), snapshot.platform().name(),
+                snapshot.rawOrderId().toString(), snapshot.shopId().toString(), snapshot.merchantId(),
+                snapshot.platform().name(),
                 order.externalOrderId(), order.customerName(), order.customerPhone(), order.customerEmail(),
                 order.shippingAddress(), order.shippingCity(), order.currency(), order.totalAmount(), order.cashOnDelivery(),
                 order.lines().stream().map(l -> new M2Events.ExternalOrderImported.Line(l.sku(),

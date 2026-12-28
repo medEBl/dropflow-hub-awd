@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Eye, EyeOff, FlaskConical, Globe, Inbox, KeyRound, ListOrdered, Power, RefreshCw, ScrollText, Send, ShieldX, X } from "lucide-react";
 import {
@@ -19,8 +19,10 @@ import {
   type SyncResult,
   type WebhookResponse,
 } from "@/lib/m2";
-import { CountUp, RollLabel, SplitHeading, useEnter, useFlipPill, useIntro } from "./motion";
+import { CountUp, RollLabel, SplitHeading, reduced, useEnter, useFlipPill, useIntro } from "./motion";
 import { Timeline } from "./GlobalLogs";
+import JsonView from "./JsonView";
+import OrderJourney from "./OrderJourney";
 import {
   ArrowChip,
   CopyButton,
@@ -65,6 +67,16 @@ export default function ShopDetail({ shopId }: { shopId: string }) {
   const closeToast = useCallback(() => setToast(null), []);
   const root = useEnter<HTMLDivElement>();
   const tabsRef = useFlipPill<HTMLDivElement>([tab, shop === null]);
+
+  // Lien « Envoyer une commande test » de l'accueil : ouvre l'onglet de test et y amène la page.
+  const activity = useRef<HTMLDivElement>(null);
+  const loaded = shop !== null;
+  useEffect(() => {
+    if (!loaded || new URLSearchParams(window.location.search).get("tab") !== "test") return;
+    setTab("test");
+    const timer = setTimeout(() => activity.current?.scrollIntoView({ behavior: reduced() ? "auto" : "smooth" }), 400);
+    return () => clearTimeout(timer);
+  }, [loaded]);
 
   const load = useCallback(async () => {
     try {
@@ -230,7 +242,7 @@ export default function ShopDetail({ shopId }: { shopId: string }) {
 
       <WebhookConfig shop={shop} />
 
-      <div className="flex flex-col gap-[1.5em]">
+      <div ref={activity} className="flex flex-col gap-[1.5em] scroll-mt-[6em]">
         <div data-reveal className="flex flex-col sm:flex-row sm:items-end justify-between gap-[1em] pb-[1.25em] border-b border-[var(--df-line)]">
           <h2 className="df-h-l">Activité</h2>
           <div ref={tabsRef} className="df-seg is--light w-fit max-w-full overflow-x-auto" role="tablist">
@@ -488,7 +500,7 @@ function OrderDrawer({ orderId, onClose }: { orderId: string; onClose: () => voi
       <div className="df-overlay" onClick={onClose} />
       <aside ref={panel} role="dialog" aria-modal="true" className="df-drawer df-scroll">
         <div className="sticky top-0 z-10 bg-[var(--df-card)] flex items-start justify-between gap-[1em] p-[1.75em_1.75em_1.25em] border-b border-[var(--df-line)]">
-          <div className="flex flex-col gap-[0.75em]">
+          <div className="flex flex-col items-start gap-[0.75em]">
             <span className="df-eyebrow is--sky">Commande</span>
             <h2 className="df-h-m df-mono" style={{ letterSpacing: "-0.02em" }}>
               {order?.externalOrderId ?? "…"}
@@ -505,6 +517,8 @@ function OrderDrawer({ orderId, onClose }: { orderId: string; onClose: () => voi
           {!detail && !error && <Spinner />}
           {order && (
             <>
+              <OrderJourney status={order.status} />
+
               {order.failureReason && (
                 <div className="p-[1em] rounded-[0.5em] text-[0.9375em]" style={{ background: "var(--df-coral-soft)", color: "var(--df-coral)" }}>
                   <div className="df-label" style={{ color: "var(--df-coral)" }}>
@@ -574,9 +588,7 @@ function OrderDrawer({ orderId, onClose }: { orderId: string; onClose: () => voi
                   <h3 className="df-label !mb-0">Payload brut reçu (JSONB)</h3>
                   <CopyButton value={JSON.stringify(detail.rawPayload, null, 2)} />
                 </div>
-                <pre className="p-[1.25em] rounded-[0.5em] bg-[var(--df-deep)] text-[var(--df-text)] df-mono text-[0.75em] leading-[1.6] overflow-x-auto max-h-[28em] df-scroll">
-                  {JSON.stringify(detail.rawPayload, null, 2)}
-                </pre>
+                <JsonView value={detail.rawPayload} className="max-h-[32em]" />
               </section>
             </>
           )}
@@ -603,7 +615,34 @@ function WebhookTester({ shop, onSent, onOpenOrders }: { shop: Shop; onSent: () 
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<WebhookResponse | null>(null);
 
+  const [tracked, setTracked] = useState<ReceivedOrder | null>(null);
+
   useEffect(() => setSecret(recallSecret(shop.id)), [shop.id]);
+
+  // Webhook accepté : on suit la commande jusqu'à ce que M1 ait répondu (l'import est asynchrone).
+  const rawOrderId = (result?.body as { rawOrderId?: string } | null)?.rawOrderId;
+  useEffect(() => {
+    setTracked(null);
+    if (!rawOrderId) return;
+    let timer: ReturnType<typeof setTimeout>;
+    let alive = true;
+    let tries = 0;
+    const poll = async () => {
+      const order = await m2<ReceivedOrderDetail>(`integrations/orders/${rawOrderId}`)
+        .then((d) => d.order)
+        .catch(() => null);
+      if (!alive) return;
+      if (order) setTracked(order);
+      if ((!order || order.status === "RECEIVED") && ++tries < 40) timer = setTimeout(poll, 800);
+      else onSent();
+    };
+    poll();
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rawOrderId, result]);
 
   const jsonError = useMemo(() => {
     try {
@@ -635,7 +674,7 @@ function WebhookTester({ shop, onSent, onOpenOrders }: { shop: Shop; onSent: () 
   }
 
   const ok = result !== null && (result.status === 202 || result.status === 200);
-  const tone = result === null ? null : ok ? { bg: "var(--df-aqua-soft)", fg: "var(--df-aqua)" } : result.status === 0 ? { bg: "var(--df-coral-soft)", fg: "var(--df-coral)" } : { bg: "var(--df-amber-soft)", fg: "var(--df-amber)" };
+  const tone = result === null ? null : ok ? { bg: "var(--df-aqua-soft)", fg: "#08753b" } : result.status === 0 ? { bg: "var(--df-coral-soft)", fg: "var(--df-coral)" } : { bg: "var(--df-amber-soft)", fg: "#7a5200" };
 
   return (
     <div className="grid grid-cols-1 xl:grid-cols-2 gap-[0.75em]">
@@ -702,7 +741,13 @@ function WebhookTester({ shop, onSent, onOpenOrders }: { shop: Shop; onSent: () 
               </span>
               <span className="df-mono font-medium">HTTP {result.status || "erreur"}</span>
             </div>
-            <pre className="p-[1em] bg-[var(--df-deep)] text-[var(--df-text)] df-mono text-[0.75em] leading-[1.6] overflow-x-auto df-scroll">{JSON.stringify(result.body, null, 2)}</pre>
+            {tracked && (
+              <div className="p-[1.5em_1em]">
+                <OrderJourney status={tracked.status} />
+                {tracked.failureReason && <p className="df-small text-center pt-[1em]">{tracked.failureReason}</p>}
+              </div>
+            )}
+            <JsonView value={result.body} className="!rounded-none" />
             {ok && (
               <button onClick={onOpenOrders} className="df-btn is--ghost is--block" style={{ borderRadius: 0, border: 0, borderTop: "1px solid var(--df-line)" }}>
                 <RollLabel>Voir la commande dans l&apos;onglet Commandes</RollLabel>
@@ -719,7 +764,7 @@ function WebhookTester({ shop, onSent, onOpenOrders }: { shop: Shop; onSent: () 
             Corps de la requête
           </span>
           <div className="flex items-center gap-[0.5em]">
-            <span className="df-pill" style={jsonError ? { background: "var(--df-coral)", color: "var(--df-text)" } : { background: "var(--df-aqua)", color: "var(--df-ink)" }}>
+            <span className="df-pill" style={jsonError ? { background: "var(--df-lit-coral)", color: "var(--df-n800)" } : { background: "var(--df-lit-aqua)", color: "var(--df-n800)" }}>
               {jsonError ? "JSON invalide" : "JSON valide"}
             </span>
             <button onClick={() => choose(preset)} className="df-btn is--ghost-dark is--small">
@@ -735,9 +780,9 @@ function WebhookTester({ shop, onSent, onOpenOrders }: { shop: Shop; onSent: () 
           aria-invalid={!!jsonError}
           className="flex-1 w-full min-h-[30em] p-[1.25em] rounded-[0.5em] df-mono text-[0.8125em] leading-[1.6] resize-y df-scroll focus:outline-none"
           style={{
-            background: "var(--df-deep)",
-            color: "var(--df-text)",
-            border: `1px solid ${jsonError ? "var(--df-coral)" : "var(--df-line)"}`,
+            background: "#1b1b1b",
+            color: "#f2f0ed",
+            border: `1px solid ${jsonError ? "var(--df-coral)" : "rgba(255, 255, 255, 0.14)"}`,
           }}
         />
         <p className="text-[0.8125em] text-[var(--df-muted)]">

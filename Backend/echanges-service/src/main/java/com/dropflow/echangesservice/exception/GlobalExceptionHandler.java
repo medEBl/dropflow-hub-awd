@@ -81,6 +81,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return pd;
     }
 
+    @ExceptionHandler(ReplacementSizeRequiredException.class)
+    public ProblemDetail handleReplacementSizeRequired(ReplacementSizeRequiredException ex, HttpServletRequest req) {
+        ProblemDetail pd = problem(HttpStatus.CONFLICT, "replacement-size-required", "Replacement size required", ex.getMessage(), req.getRequestURI());
+        pd.setProperty("productId", ex.getProductId());
+        return pd;
+    }
+
     @ExceptionHandler(DependencyUnavailableException.class)
     public ProblemDetail handleDependencyUnavailable(DependencyUnavailableException ex, HttpServletRequest req) {
         ProblemDetail pd = problem(HttpStatus.SERVICE_UNAVAILABLE, "dependency-unavailable", "Dependency unavailable", ex.getMessage(), req.getRequestURI());

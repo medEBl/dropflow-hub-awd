@@ -5,10 +5,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, ReceiptText, Plus, Search, SlidersHorizontal, X } from "lucide-react";
 import { RollLabel, useEnter } from "@/components/m2/motion";
-import { ArrowChip, EmptyState, ErrorBanner, PageHeader, Skeleton, timeAgo } from "@/components/m2/ui";
+import { ArrowChip, EmptyState, PageHeader, Skeleton, timeAgo } from "@/components/m2/ui";
 import { can, orders, STATUS_META, STATUSES, type Order, type OrderStatus } from "@/lib/m3";
 import CreateOrderDialog from "./CreateOrderDialog";
-import { Field, OrderStatusBadge, Pager, tnd } from "./ui";
+import { Field, LoadError, OrderStatusBadge, Pager, tnd } from "./ui";
 
 const PAGE_SIZE = 20;
 type SortKey = "createdAt" | "totalAmount";
@@ -17,7 +17,8 @@ type SortKey = "createdAt" | "totalAmount";
  * Liste des commandes (modèle « List / Index ») : recherche, un seul bouton Filtres (statut, marchand)
  * avec pastilles retirables, tableau encadré trié par date, pagination, création.
  */
-export default function OrdersClient({ roles }: { roles: string[] }) {
+/** ownMerchantId : rempli pour un marchand seul (M3 ne lui renvoie que ses commandes) ; absent pour le personnel. */
+export default function OrdersClient({ roles, ownMerchantId }: { roles: string[]; ownMerchantId?: string }) {
   const router = useRouter();
   const [items, setItems] = useState<Order[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -111,7 +112,7 @@ export default function OrdersClient({ roles }: { roles: string[] }) {
         }
       />
 
-      {error && <ErrorBanner message={error} onRetry={load} />}
+      {error && <LoadError message={error} onRetry={load} />}
 
       <section className="flex flex-col gap-[1em]" aria-label="Liste des commandes">
         {/* Barre d'outils : recherche + un seul bouton Filtres */}
@@ -308,6 +309,7 @@ export default function OrdersClient({ roles }: { roles: string[] }) {
 
       {creating && (
         <CreateOrderDialog
+          ownMerchantId={ownMerchantId}
           onClose={() => setCreating(false)}
           onCreated={(created) => {
             setCreating(false);

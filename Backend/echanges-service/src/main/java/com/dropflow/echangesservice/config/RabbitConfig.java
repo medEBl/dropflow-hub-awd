@@ -14,7 +14,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.util.Map;
 
 /**
- * S7: M6 only publishes. It declares the topic exchange (durable, idempotent: RabbitMQ keeps the existing one);
+ * S7: M6 only publishes. It declares the team's topic exchange with the same settings as M1, M2 and M3 (RabbitMQ keeps the existing one);
  * each consumer (M4, M1, M7) declares and binds its own queue.
  */
 @Configuration

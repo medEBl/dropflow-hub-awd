@@ -20,10 +20,14 @@ import com.dropflow.echangesservice.exception.DuplicateExchangeException;
 import com.dropflow.echangesservice.exception.ExchangeNotFoundException;
 import com.dropflow.echangesservice.exception.InvalidStateTransitionException;
 import com.dropflow.echangesservice.exception.OrderNotEligibleException;
+import com.dropflow.echangesservice.exception.ReplacementSizeRequiredException;
 import com.dropflow.echangesservice.exception.ReplacementUnavailableException;
+import com.dropflow.echangesservice.integration.OrderAnswer;
 import com.dropflow.echangesservice.integration.OrderCheck;
 import com.dropflow.echangesservice.integration.OrderVerifier;
 import com.dropflow.echangesservice.integration.StockChecker;
+import com.dropflow.echangesservice.integration.StockMover;
+import com.dropflow.echangesservice.integration.StockMover.Result;
 import com.dropflow.echangesservice.mapper.ExchangeMapper;
 import com.dropflow.echangesservice.repository.ExchangeRequestRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,6 +37,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
@@ -52,6 +57,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -61,6 +68,8 @@ import static org.mockito.Mockito.when;
 class ExchangeServiceImplTest {
 
     private static final Instant NOW = Instant.parse("2026-12-10T10:00:00Z");
+    private static final Instant CREATED = Instant.ofEpochSecond(1_000);
+    private static final String REFERENCE = "exchange-19-1000";
 
     @Mock
     private ExchangeRequestRepository repository;
@@ -72,6 +81,9 @@ class ExchangeServiceImplTest {
     private StockChecker stockChecker;
 
     @Mock
+    private StockMover stockMover;
+
+    @Mock
     private ApplicationEventPublisher events;
 
     private ExchangeServiceImpl service;
@@ -79,16 +91,19 @@ class ExchangeServiceImplTest {
     @BeforeEach
     void setUp() {
         service = new ExchangeServiceImpl(repository, new ExchangeMapper(), Clock.fixed(NOW, ZoneOffset.UTC),
-                orderVerifier, stockChecker, events);
+                orderVerifier, stockChecker, stockMover, events);
+        lenient().when(stockMover.deduct(any(), any(), anyInt(), any())).thenReturn(Result.DONE);
+        lenient().when(stockMover.restock(any(), any(), anyInt(), any())).thenReturn(Result.DONE);
     }
 
     private void orderCheckReturns(OrderCheck check) {
-        when(orderVerifier.check(eq("ord_1"), eq("prd_1"), eq(1))).thenReturn(check);
+        when(orderVerifier.check(eq("ord_1"), eq("prd_1"), any(), eq(1)))
+                .thenReturn(new OrderAnswer(check, check == OrderCheck.VERIFIED ? "TEE-M" : null));
     }
 
-    private void stockOf(String productId, int stock) {
-        when(stockChecker.availability(eq(productId), anyInt()))
-                .thenReturn(Optional.of(new ProductAvailability(productId, stock >= 1, stock)));
+    private void stockOf(String sku, int stock) {
+        when(stockChecker.availability(eq(sku), anyInt()))
+                .thenReturn(Optional.of(new ProductAvailability(sku, "prd_m1", sku, stock >= 1, stock)));
     }
 
     private ExchangeRequest existing(ExchangeStatus status) {
@@ -96,6 +111,8 @@ class ExchangeServiceImplTest {
         e.setId(19L);
         e.setOrderId("ord_1");
         e.setProductId("prd_1");
+        e.setReturnedSku("TEE-M");
+        e.setCreatedAt(CREATED);
         e.setMerchantId("mrc_1");
         e.setRequestedBy("agt_call_07");
         e.setReason(ExchangeReason.WRONG_SIZE);
@@ -125,7 +142,7 @@ class ExchangeServiceImplTest {
     class Create {
 
         private final CreateExchangeRequest body = new CreateExchangeRequest(
-                " ord_1 ", "prd_1", "mrc_1", "agt_call_07", ExchangeReason.WRONG_SIZE, null, 1, null);
+                " ord_1 ", "prd_1", null, "mrc_1", "agt_call_07", ExchangeReason.WRONG_SIZE, null, 1, null);
 
         private void noDuplicateAndSaveAssignsId() {
             when(repository.existsByOrderIdAndProductIdAndStatusIn(eq("ord_1"), eq("prd_1"), anyCollection()))
@@ -183,7 +200,7 @@ class ExchangeServiceImplTest {
 
             assertThatThrownBy(() -> service.create(body)).isInstanceOf(DuplicateExchangeException.class);
             verify(repository, never()).save(any());
-            verify(orderVerifier, never()).check(anyString(), anyString(), anyInt());
+            verify(orderVerifier, never()).check(anyString(), anyString(), any(), anyInt());
         }
     }
 
@@ -226,7 +243,7 @@ class ExchangeServiceImplTest {
         void inspectedBecomesApprovedWithDecision() {
             ExchangeRequest e = existing(ExchangeStatus.INSPECTED);
             e.setOrderVerification(OrderVerification.VERIFIED);
-            stockOf("prd_1", 50);
+            stockOf("TEE-M", 50);
 
             ExchangeStatusResponse response = service.approve(19L, new ApproveRequest("adm_01", "ok"));
 
@@ -234,14 +251,14 @@ class ExchangeServiceImplTest {
             assertThat(e.getDecidedBy()).isEqualTo("adm_01");
             assertThat(e.getDecisionReason()).isEqualTo("ok");
             assertThat(e.getDecidedAt()).isEqualTo(NOW);
-            verify(orderVerifier, never()).check(anyString(), anyString(), anyInt());
+            verify(orderVerifier, never()).check(anyString(), anyString(), any(), anyInt());
         }
 
         @Test
         void unverifiedIsCheckedAgainAndBecomesVerified() {
             ExchangeRequest e = existing(ExchangeStatus.INSPECTED);
             orderCheckReturns(OrderCheck.VERIFIED);
-            stockOf("prd_1", 50);
+            stockOf("TEE-M", 50);
 
             service.approve(19L, new ApproveRequest("adm_01", null));
 
@@ -276,7 +293,7 @@ class ExchangeServiceImplTest {
         void replacementOutOfStockIs409() {
             ExchangeRequest e = existing(ExchangeStatus.INSPECTED);
             e.setOrderVerification(OrderVerification.VERIFIED);
-            stockOf("prd_1", 0);
+            stockOf("TEE-M", 0);
 
             assertThatThrownBy(() -> service.approve(19L, new ApproveRequest("adm_01", null)))
                     .isInstanceOfSatisfying(ReplacementUnavailableException.class,
@@ -306,7 +323,92 @@ class ExchangeServiceImplTest {
                     .hasMessageContaining(status.name());
             assertThat(e.getStatus()).isEqualTo(status);
             verify(repository, never()).saveAndFlush(any());
-            verify(orderVerifier, never()).check(anyString(), anyString(), anyInt());
+            verify(orderVerifier, never()).check(anyString(), anyString(), any(), anyInt());
+        }
+    }
+
+    @Nested
+    class StockUpdate {
+
+        private ExchangeRequest readyToApprove() {
+            ExchangeRequest e = existing(ExchangeStatus.INSPECTED);
+            e.setOrderVerification(OrderVerification.VERIFIED);
+            e.setReplacementProductId("TEE-L");
+            return e;
+        }
+
+        private void approve() {
+            service.approve(19L, new ApproveRequest("adm_01", null));
+        }
+
+        @Test
+        void replacementLeavesTheStockAndReturnedSizeComesBack() {
+            ExchangeRequest e = readyToApprove();
+            stockOf("TEE-L", 5);
+
+            approve();
+
+            InOrder order = inOrder(repository, stockMover, events);
+            order.verify(repository).saveAndFlush(e);
+            order.verify(stockMover).deduct("prd_m1", "TEE-L", 1, REFERENCE);
+            order.verify(stockMover).restock("prd_1", "TEE-M", 1, REFERENCE);
+            order.verify(events, atLeastOnce()).publishEvent(any(Object.class));
+            assertThat(e.getReplacementSku()).isEqualTo("TEE-L");
+        }
+
+        @Test
+        void damagedItemIsNotPutBack() {
+            readyToApprove().getInspection().setItemCondition(ItemCondition.DEFECTIVE);
+            stockOf("TEE-L", 5);
+
+            approve();
+
+            verify(stockMover).deduct("prd_m1", "TEE-L", 1, REFERENCE);
+            verify(stockMover, never()).restock(any(), any(), anyInt(), any());
+        }
+
+        @Test
+        void lastUnitSoldInTheMeantimeIs409AndNothingIsPutBack() {
+            readyToApprove();
+            stockOf("TEE-L", 5);
+            when(stockMover.deduct(any(), any(), anyInt(), any())).thenReturn(Result.INSUFFICIENT_STOCK);
+
+            assertThatThrownBy(this::approve).isInstanceOf(ReplacementUnavailableException.class);
+            verify(stockMover, never()).restock(any(), any(), anyInt(), any());
+            verifyNoInteractions(events);
+        }
+
+        @Test
+        void m1FailingDuringEitherCallIs503AndNoEvent() {
+            readyToApprove();
+            stockOf("TEE-L", 5);
+            when(stockMover.restock(any(), any(), anyInt(), any())).thenReturn(Result.UNAVAILABLE);
+
+            assertThatThrownBy(this::approve).isInstanceOf(DependencyUnavailableException.class);
+            verifyNoInteractions(events);
+        }
+
+        @Test
+        void replacementProductWithSeveralSizesIsRefused() {
+            readyToApprove().setReplacementProductId("prd_2");
+            when(stockChecker.availability("prd_2", 1))
+                    .thenReturn(Optional.of(new ProductAvailability("prd_2", "prd_2", null, true, 5)));
+
+            assertThatThrownBy(this::approve).isInstanceOf(ReplacementSizeRequiredException.class);
+            verifyNoInteractions(stockMover);
+        }
+
+        @Test
+        void requestFromBeforeThisFeatureGetsItsSizeFromM3() {
+            ExchangeRequest e = readyToApprove();
+            e.setReturnedSku(null);
+            orderCheckReturns(OrderCheck.VERIFIED);
+            stockOf("TEE-L", 5);
+
+            approve();
+
+            assertThat(e.getReturnedSku()).isEqualTo("TEE-M");
+            verify(stockMover).restock("prd_1", "TEE-M", 1, REFERENCE);
         }
     }
 
@@ -367,7 +469,7 @@ class ExchangeServiceImplTest {
             });
             orderCheckReturns(OrderCheck.VERIFIED);
 
-            service.create(new CreateExchangeRequest("ord_1", "prd_1", "mrc_1", " agt_call_07 ",
+            service.create(new CreateExchangeRequest("ord_1", "prd_1", null, "mrc_1", " agt_call_07 ",
                     ExchangeReason.WRONG_SIZE, null, 1, null));
 
             assertThat(publishedEvents()).singleElement().isInstanceOfSatisfying(ExchangeLoggedEvent.class, ev -> {
@@ -397,8 +499,8 @@ class ExchangeServiceImplTest {
         void approvePublishesApprovedThenLogged() {
             ExchangeRequest e = existing(ExchangeStatus.INSPECTED);
             e.setOrderVerification(OrderVerification.VERIFIED);
-            e.setReplacementProductId("prd_2");
-            stockOf("prd_2", 50);
+            e.setReplacementProductId("TEE-L");
+            stockOf("TEE-L", 50);
 
             service.approve(19L, new ApproveRequest("adm_01", "ok"));
 
@@ -410,7 +512,9 @@ class ExchangeServiceImplTest {
                 assertThat(ev.orderId()).isEqualTo("ord_1");
                 assertThat(ev.merchantId()).isEqualTo("mrc_1");
                 assertThat(ev.productId()).isEqualTo("prd_1");
-                assertThat(ev.replacementProductId()).isEqualTo("prd_2");
+                assertThat(ev.returnedSku()).isEqualTo("TEE-M");
+                assertThat(ev.replacementProductId()).isEqualTo("TEE-L");
+                assertThat(ev.replacementSku()).isEqualTo("TEE-L");
                 assertThat(ev.quantity()).isEqualTo(1);
                 assertThat(ev.restock()).isTrue();
                 assertThat(ev.itemCondition()).isEqualTo(ItemCondition.INTACT_SEALED);
@@ -429,7 +533,7 @@ class ExchangeServiceImplTest {
             ExchangeRequest e = existing(ExchangeStatus.INSPECTED);
             e.setOrderVerification(OrderVerification.VERIFIED);
             e.getInspection().setItemCondition(condition);
-            stockOf("prd_1", 50);
+            stockOf("TEE-M", 50);
 
             service.approve(19L, new ApproveRequest("adm_01", null));
 
@@ -442,7 +546,7 @@ class ExchangeServiceImplTest {
             ExchangeRequest e = existing(ExchangeStatus.INSPECTED);
             e.setOrderVerification(OrderVerification.VERIFIED);
             e.getInspection().setRestockEligible(false);
-            stockOf("prd_1", 50);
+            stockOf("TEE-M", 50);
 
             service.approve(19L, new ApproveRequest("adm_01", null));
 
@@ -454,7 +558,7 @@ class ExchangeServiceImplTest {
         void refusedApprovalPublishesNothing() {
             ExchangeRequest e = existing(ExchangeStatus.INSPECTED);
             e.setOrderVerification(OrderVerification.VERIFIED);
-            stockOf("prd_1", 0);
+            stockOf("TEE-M", 0);
 
             assertThatThrownBy(() -> service.approve(19L, new ApproveRequest("adm_01", null)))
                     .isInstanceOf(ReplacementUnavailableException.class);
