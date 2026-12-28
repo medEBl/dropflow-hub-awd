@@ -63,6 +63,8 @@ Vérifications :
   `replacementProductId`, `replacementSku` (la taille à expédier) et `quantity`. Sans `replacementSku` ou avec un
   `orderId` non numérique, le message part en DLQ.
 - `ORDER_CONFIRMED` (M3) : `orderId` arrive en texte (`"99"`), Jackson le lit en `Long` ; `variantSku` est stocké.
+  M4 lit aussi la liste optionnelle `items` (`productId`, `variantSku`, `quantity`), que M3 n'envoie pas encore
+  (voir `Documentation/contracts/m4.md`, section 6.1).
 - Les anciennes files (`dropflow.orders.confirmed`, `dropflow.exchanges.approved`, `dropflow.logistics.dlq`) et
   l'ancien exchange `dropflow.events` ne sont plus utilisés par M4. Ne les supprimer qu'après accord de l'équipe
   (M5 lie encore sa file à `dropflow.events`).

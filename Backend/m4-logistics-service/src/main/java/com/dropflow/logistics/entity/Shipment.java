@@ -55,9 +55,15 @@ public class Shipment {
     @Column(name = "sku", length = 64)
     private String sku;
 
-    /** Quantité à expédier (envoyée par M6 pour un échange ; M3 ne l'envoie pas). */
+    /** Quantité du premier article (null si M3 ne l'a pas transmise). Le contenu complet est dans items. */
     @Column(name = "quantity")
     private Integer quantity;
+
+    /** Tout le contenu du colis, dans l'ordre de la commande. productId / sku / quantity répètent le premier article. */
+    @ElementCollection
+    @CollectionTable(name = "shipment_item", joinColumns = @JoinColumn(name = "shipment_id"))
+    @OrderColumn(name = "line_no")
+    private List<ShipmentItem> items = new ArrayList<>();
 
     /** Montant à encaisser à la livraison (0 pour un échange). */
     @Column(name = "cod_amount", nullable = false, precision = 12, scale = 2)
@@ -122,12 +128,10 @@ public class Shipment {
     }
 
     /** Colis d'une commande confirmée par le call center (M3). */
-    public static Shipment forOrder(Long orderId, String merchantId, String productId, String sku,
-                                    BigDecimal codAmount) {
+    public static Shipment forOrder(Long orderId, String merchantId, List<ShipmentItem> items, BigDecimal codAmount) {
         Shipment s = new Shipment(ShipmentType.ORDER, orderId, null, orderEventKey(orderId));
         s.merchantId = merchantId;
-        s.productId = productId;
-        s.sku = sku;
+        s.setContent(items);
         s.codAmount = codAmount != null ? codAmount : BigDecimal.ZERO;
         return s;
     }
@@ -138,10 +142,16 @@ public class Shipment {
         Shipment s = new Shipment(ShipmentType.EXCHANGE_REPLACEMENT, orderId, exchangeId,
                 exchangeEventKey(exchangeId));
         s.merchantId = merchantId;
-        s.productId = replacementProductId;
-        s.sku = replacementSku;
-        s.quantity = quantity;
+        s.setContent(List.of(new ShipmentItem(replacementProductId, replacementSku, quantity)));
         return s;
+    }
+
+    private void setContent(List<ShipmentItem> content) {
+        ShipmentItem first = content.get(0);
+        this.productId = first.getProductId();
+        this.sku = first.getSku();
+        this.quantity = first.getQuantity();
+        this.items.addAll(content);
     }
 
     public static String orderEventKey(Long orderId) { return "ORDER-" + orderId; }
@@ -234,6 +244,10 @@ public class Shipment {
     public String getProductId() { return productId; }
     public String getSku() { return sku; }
     public Integer getQuantity() { return quantity; }
+    /** Les colis créés avant la table shipment_item n'ont pas de lignes : on renvoie leur unique produit. */
+    public List<ShipmentItem> getItems() {
+        return items.isEmpty() ? List.of(new ShipmentItem(productId, sku, quantity)) : items;
+    }
     public BigDecimal getCodAmount() { return codAmount; }
     public BigDecimal getCodCollected() { return codCollected; }
     public ShipmentStatus getStatus() { return status; }

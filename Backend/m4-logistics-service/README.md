@@ -381,6 +381,12 @@ Chaque requête porte un token du realm `dropflow` (`Authorization: Bearer …`)
 - L'agent enregistré est celui du token (`preferred_username`) ; `logisticsAgentId` du corps est ignoré.
 - `SECURITY_ENABLED=false` désactive la sécurité (démo de M4 seul). C'est le défaut du profil `demo` uniquement.
 
+### Écran web (`Frontend/app/logistics`)
+
+`http://localhost:3000/logistics` : colis par étape, recherche, fiche d'un colis, bordereau imprimable. `LOGISTICS` et `ADMIN` ont
+les boutons d'action ; les autres rôles consultent. Les appels passent par `/api/m4/**` (Next.js), qui ajoute le token Keycloak et
+appelle la Gateway ; `M4_API_URL=http://localhost:8084` dans `Frontend/.env.local` vise M4 en direct.
+
 Documentation interactive : **http://localhost:8084/swagger-ui.html** (bouton **Authorize** : `logistic1`, client `dropflow-swagger`)
 
 ---
@@ -399,7 +405,8 @@ Exchange : `dropflow.events.topic` (topic, durable).
 | Erreurs | message rejeté (NACK) | — | `m4.orders.confirmed.dlq`, `m4.exchange.approved.dlq` (via `dropflow.events.dlx`) | — |
 
 ```json
-// Consommé — ORDER_CONFIRMED (m3.md §7). orderId en texte, supplierId optionnel.
+// Consommé — ORDER_CONFIRMED (m3.md §7). orderId en texte, supplierId et items optionnels
+// (items : tous les articles et leur quantité, demandé à M3 ; sans lui, seul le premier article est connu).
 { "eventId": "evt_3d77…", "event": "ORDER_CONFIRMED", "source": "M3", "orderId": "99",
   "merchantId": "mrc_007", "productId": "prd_584460c6ec1d", "variantSku": "M3TEST-HOOD-BLK-M-3938",
   "codAmount": 59.00, "timestamp": "2026-12-19T17:51:46Z" }
