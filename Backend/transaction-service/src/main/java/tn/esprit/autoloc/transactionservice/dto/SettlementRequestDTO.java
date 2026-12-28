@@ -1,5 +1,6 @@
 package tn.esprit.autoloc.transactionservice.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
@@ -8,6 +9,7 @@ import jakarta.validation.constraints.Positive;
 
 import java.math.BigDecimal;
 
+@Schema(description = "Données d'une commande livrée à régler. Les identifiants sont numériques dans M5.")
 public class SettlementRequestDTO {
 
     @NotNull

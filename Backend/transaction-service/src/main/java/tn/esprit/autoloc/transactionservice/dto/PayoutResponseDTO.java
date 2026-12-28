@@ -1,10 +1,12 @@
 package tn.esprit.autoloc.transactionservice.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import tn.esprit.autoloc.transactionservice.enums.PayoutStatus;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+@Schema(description = "Demande de payout et état courant.")
 public class PayoutResponseDTO {
 
     private Long id;

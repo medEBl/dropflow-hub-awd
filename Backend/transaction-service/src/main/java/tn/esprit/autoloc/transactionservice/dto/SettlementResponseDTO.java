@@ -1,9 +1,11 @@
 package tn.esprit.autoloc.transactionservice.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import tn.esprit.autoloc.transactionservice.enums.SettlementStatus;
 
 import java.math.BigDecimal;
 
+@Schema(description = "Résultat calculé par M5 pour un settlement traité.")
 public class SettlementResponseDTO {
 
     private Long orderId;

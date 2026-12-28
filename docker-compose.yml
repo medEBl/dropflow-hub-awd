@@ -90,6 +90,20 @@ services:
       interval: 5s
       retries: 20
 
+  m5-db:
+    image: postgres:16-alpine
+    profiles: [infra, all]
+    environment:
+      POSTGRES_DB: dropflow_transactions
+      POSTGRES_USER: ${M5_DB_USER:-dropflow}
+      POSTGRES_PASSWORD: ${M5_DB_PASSWORD:-dropflow}
+    ports: ["5438:5432"]
+    volumes: [m5-db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      retries: 20
+
   m3-db:
     image: mysql:8.0
     profiles: [infra, all]
@@ -199,6 +213,31 @@ services:
       eureka-server: { condition: service_started }
       keycloak: { condition: service_healthy }
 
+  transaction-service:
+    build: ./Backend/transaction-service
+    profiles: [all]
+    ports: ["8084:8084"]
+    environment:
+      <<: *spring-env
+      SERVER_PORT: 8084
+      SPRING_APPLICATION_NAME: transactions-service
+      DATABASE_URL: jdbc:postgresql://m5-db:5432/dropflow_transactions
+      DB_USERNAME: ${M5_DB_USER:-dropflow}
+      DB_PASSWORD: ${M5_DB_PASSWORD:-dropflow}
+      RABBITMQ_PORT: 5672
+      RABBITMQ_VIRTUAL_HOST: /
+      DROPFLOW_DELIVERY_API_TOKEN: ${DROPFLOW_DELIVERY_API_TOKEN:-}
+      M5_WALLET_ACCESS_ENABLED: ${M5_WALLET_ACCESS_ENABLED:-false}
+      EUREKA_CLIENT_ENABLED: "true"
+      EUREKA_REGISTER_WITH_EUREKA: "true"
+      EUREKA_FETCH_REGISTRY: "true"
+      EUREKA_URL: http://eureka-server:8761/eureka
+      JAVA_OPTS: -Xms128m -Xmx256m
+    depends_on:
+      m5-db: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      eureka-server: { condition: service_started }
+
   echanges-service:
     # M6 : demandes d'échange et inspections des retours (contrat : Documentation/contracts/m6.md).
     build: ./Backend/echanges-service
@@ -230,3 +269,4 @@ volumes:
   m2-db-data:
   m3-db-data:
   m6-db-data:
+  m5-db-data:

@@ -5,9 +5,9 @@ declare module "next-auth" {
   interface Session {
     user: {
       id?: string;
+      username?: string;
       roles: string[];
     } & DefaultSession["user"];
-    accessToken?: string;
     roles: string[];
     error?: "RefreshTokenError" | string;
   }
@@ -22,6 +22,7 @@ declare module "next-auth/jwt" {
     accessToken?: string;
     refreshToken?: string;
     expiresAt?: number;
+    preferredUsername?: string;
     roles: string[];
     error?: "RefreshTokenError" | string;
   }

@@ -17,14 +17,15 @@ const TEST_ACCOUNTS = [
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams?: { callbackUrl?: string; error?: string };
+  searchParams?: Promise<{ callbackUrl?: string; error?: string }>;
 }) {
+  const resolvedSearchParams = await searchParams;
   const session = await auth();
   if (session?.user) {
     redirect("/dashboard");
   }
 
-  const callbackUrl = searchParams?.callbackUrl || "/dashboard";
+  const callbackUrl = resolvedSearchParams?.callbackUrl || "/dashboard";
 
   return (
     <main className="min-h-screen flex flex-col justify-center py-12 sm:px-6 lg:px-8 bg-gradient-to-br from-slate-900 via-slate-800 to-slate-950 text-slate-100">

@@ -1,10 +1,12 @@
 package tn.esprit.autoloc.transactionservice.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import tn.esprit.autoloc.transactionservice.enums.TransactionType;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+@Schema(description = "Mouvement financier historisé par M5.")
 public class TransactionHistoryResponseDTO {
 
     private Long orderId;

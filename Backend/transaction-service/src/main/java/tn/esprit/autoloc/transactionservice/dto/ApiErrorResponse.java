@@ -1,7 +1,9 @@
 package tn.esprit.autoloc.transactionservice.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDateTime;
 
+@Schema(description = "Erreur REST renvoyée par le gestionnaire d'exceptions M5.")
 public class ApiErrorResponse {
 
     private LocalDateTime timestamp;

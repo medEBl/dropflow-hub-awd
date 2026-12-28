@@ -1,7 +1,9 @@
 package tn.esprit.autoloc.transactionservice.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 
+@Schema(description = "Total des commissions calculé par le service financier.")
 public class PlatformCommissionResponseDTO {
 
     private BigDecimal totalCommissions;

@@ -1,12 +1,18 @@
 package tn.esprit.autoloc.transactionservice.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 
+@Schema(description = "Soldes persistés du wallet. Le service ne retourne pas de solde en attente distinct.")
 public class WalletResponseDTO {
 
+    @Schema(description = "Identifiant numérique du propriétaire dans M5")
     private Long ownerId;
+    @Schema(description = "Type du wallet")
     private String walletType;
+    @Schema(description = "Gains cumulés calculés par M5")
     private BigDecimal totalEarnings;
+    @Schema(description = "Solde actuellement disponible")
     private BigDecimal availableBalance;
 
     public WalletResponseDTO() {

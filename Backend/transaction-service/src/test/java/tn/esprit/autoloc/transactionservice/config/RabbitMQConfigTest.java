@@ -62,6 +62,6 @@ class RabbitMQConfigTest {
         assertEquals("false", properties.getProperty("spring.rabbitmq.listener.simple.default-requeue-rejected"));
         assertNotNull(properties.getProperty("spring.rabbitmq.password"));
         assertFalse(properties.getProperty("spring.rabbitmq.password").isBlank());
-        assertEquals("/", properties.getProperty("spring.rabbitmq.virtual-host"));
+        assertEquals("${RABBITMQ_VIRTUAL_HOST:/}", properties.getProperty("spring.rabbitmq.virtual-host"));
     }
 }

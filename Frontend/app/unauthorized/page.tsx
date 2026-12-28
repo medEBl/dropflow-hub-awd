@@ -7,11 +7,12 @@ export const dynamic = "force-dynamic";
 export default async function UnauthorizedPage({
   searchParams,
 }: {
-  searchParams?: { required?: string };
+  searchParams?: Promise<{ required?: string }>;
 }) {
+  const resolvedSearchParams = await searchParams;
   const session = await auth();
   const currentRoles = session?.roles || [];
-  const requiredRole = searchParams?.required || "ADMIN";
+  const requiredRole = resolvedSearchParams?.required || "ADMIN";
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4">

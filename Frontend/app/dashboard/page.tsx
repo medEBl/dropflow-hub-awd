@@ -24,8 +24,11 @@ export default async function DashboardPage() {
     redirect("/login");
   }
 
-  const { user, roles = [], accessToken, error } = session;
+  const { user, roles = [], error } = session;
   const isAdmin = roles.includes("ADMIN");
+  const canViewFinance = roles.some((role) =>
+    ["ADMIN", "MERCHANT", "ECOMMERCANT", "SUPPLIER", "FOURNISSEUR"].includes(role)
+  );
 
   return (
     <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col">
@@ -155,10 +158,10 @@ export default async function DashboardPage() {
               </div>
               <p className="text-sm font-semibold text-emerald-400 flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                Valide & Actif
+                Utilisé côté serveur
               </p>
-              <p className="text-xs text-slate-500 mt-0.5 font-mono truncate max-w-[220px]">
-                {accessToken ? `${accessToken.substring(0, 24)}...` : "Absent"}
+              <p className="text-xs text-slate-500 mt-0.5">
+                Jamais inclus dans la session navigateur
               </p>
             </div>
           </div>
@@ -301,6 +304,32 @@ export default async function DashboardPage() {
                 </Link>
               </div>
             </div>
+
+            {/* Carte Finances : M5 — wallets, payouts et commissions */}
+            {canViewFinance && (
+              <div className="relative flex flex-col justify-between rounded-2xl border border-teal-800/60 bg-slate-800/80 p-5 transition hover:border-teal-500/60">
+                <div>
+                  <div className="mb-3 flex items-center justify-between">
+                    <span className="rounded border border-teal-500/30 bg-teal-500/20 px-2 py-0.5 text-[11px] font-semibold text-teal-300">
+                      MERCHANT / SUPPLIER / ADMIN
+                    </span>
+                  </div>
+                  <h3 className="text-base font-bold text-white">Finances &amp; wallets</h3>
+                  <p className="mt-1 text-xs text-slate-400">
+                    Commissions plateforme pour ADMIN. Les wallets et payouts restent protégés jusqu’à validation du mapping d’identifiants.
+                  </p>
+                </div>
+                <div className="mt-4 border-t border-slate-700/50 pt-4">
+                  <Link
+                    href="/finance"
+                    className="inline-flex w-full items-center justify-between rounded-xl bg-teal-700 px-3 py-2 text-xs font-medium text-white transition hover:bg-teal-600"
+                  >
+                    <span>Ouvrir les finances (M5)</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                </div>
+              </div>
+            )}
           </div>
         </section>
 

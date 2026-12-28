@@ -1,5 +1,6 @@
 import NextAuth from "next-auth";
 import Keycloak from "next-auth/providers/keycloak";
+import type { NextAuthConfig } from "next-auth";
 import type { JWT } from "next-auth/jwt";
 
 async function refreshAccessToken(token: JWT): Promise<JWT> {
@@ -30,8 +31,9 @@ async function refreshAccessToken(token: JWT): Promise<JWT> {
       throw refreshedTokens;
     }
 
-    // Parse roles from new access token if available
+    // Parse public identity metadata from the refreshed Keycloak access token.
     let roles = token.roles || [];
+    let preferredUsername = token.preferredUsername;
     if (refreshedTokens.access_token) {
       try {
         const payloadBase64 = refreshedTokens.access_token.split(".")[1];
@@ -43,8 +45,11 @@ async function refreshAccessToken(token: JWT): Promise<JWT> {
             (r: string) => !["default-roles-dropflow", "offline_access", "uma_authorization"].includes(r)
           );
         }
+        if (typeof payload.preferred_username === "string") {
+          preferredUsername = payload.preferred_username;
+        }
       } catch {
-        // keep current roles
+        // Keep current identity metadata if the refreshed token cannot be decoded.
       }
     }
 
@@ -53,6 +58,7 @@ async function refreshAccessToken(token: JWT): Promise<JWT> {
       accessToken: refreshedTokens.access_token,
       refreshToken: refreshedTokens.refresh_token ?? token.refreshToken,
       expiresAt: Math.floor(Date.now() / 1000) + (refreshedTokens.expires_in ?? 300),
+      preferredUsername,
       roles,
       error: undefined,
     };
@@ -64,7 +70,7 @@ async function refreshAccessToken(token: JWT): Promise<JWT> {
   }
 }
 
-export const { handlers, signIn, signOut, auth } = NextAuth({
+export const authConfig: NextAuthConfig = {
   trustHost: true,
   providers: [
     Keycloak({
@@ -91,6 +97,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       // 1. Premier sign-in : extraction initiale des tokens et des rôles
       if (account) {
         let extractedRoles: string[] = [];
+        let preferredUsername: string | undefined;
 
         // Lecture depuis le jeton d'accès JWT (realm_access.roles)
         if (account.access_token) {
@@ -102,6 +109,9 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
               if (Array.isArray(realmRoles)) {
                 extractedRoles = realmRoles;
               }
+              if (typeof decoded.preferred_username === "string") {
+                preferredUsername = decoded.preferred_username;
+              }
             }
           } catch {
             // Ignorer si le décodage échoue
@@ -110,11 +120,18 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 
         // Repli sur le profil Keycloak
         if (extractedRoles.length === 0 && profile) {
-          const profileWithRoles = profile as { realm_access?: { roles?: string[] }; roles?: string[] };
+          const profileWithRoles = profile as {
+            realm_access?: { roles?: string[] };
+            roles?: string[];
+            preferred_username?: unknown;
+          };
           if (Array.isArray(profileWithRoles.realm_access?.roles)) {
             extractedRoles = profileWithRoles.realm_access.roles;
           } else if (Array.isArray(profileWithRoles.roles)) {
             extractedRoles = profileWithRoles.roles;
+          }
+          if (!preferredUsername && typeof profileWithRoles?.preferred_username === "string") {
+            preferredUsername = profileWithRoles.preferred_username;
           }
         }
 
@@ -128,6 +145,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           accessToken: account.access_token,
           refreshToken: account.refresh_token,
           expiresAt: account.expires_at ?? Math.floor(Date.now() / 1000) + 300,
+          preferredUsername,
           roles: domainRoles.length > 0 ? domainRoles : extractedRoles,
         };
       }
@@ -142,15 +160,22 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     },
 
     async session({ session, token }) {
-      session.accessToken = token.accessToken;
       session.roles = token.roles || [];
       session.error = token.error;
 
       if (session.user) {
+        if (typeof token.sub === "string") {
+          session.user.id = token.sub;
+        }
+        session.user.username = typeof token.preferredUsername === "string"
+          ? token.preferredUsername
+          : undefined;
         session.user.roles = token.roles || [];
       }
 
       return session;
     },
   },
-});
+};
+
+export const { handlers, signIn, signOut, auth } = NextAuth(authConfig);
