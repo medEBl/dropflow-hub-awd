@@ -2,12 +2,12 @@ import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { LogOut, UserRound } from "lucide-react";
+import { FINANCE_ROLES } from "@/lib/m5";
 import { FlowGlyph, ShellEffects } from "@/components/m2/motion";
 import "../integrations/flow.css";
 
 export const dynamic = "force-dynamic";
 
-const FINANCE_ROLES = ["ADMIN", "MERCHANT", "ECOMMERCANT", "SUPPLIER", "FOURNISSEUR"];
 
 export default async function FinanceLayout({ children }: { children: React.ReactNode }) {
   const session = await auth();

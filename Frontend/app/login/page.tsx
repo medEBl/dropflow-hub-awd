@@ -10,6 +10,7 @@ const TEST_ACCOUNTS = [
   { role: "AGENT", username: "agent1", pass: "agent1", desc: "Call center : commandes et échanges" },
   { role: "LOGISTICS", username: "logistic1", pass: "logistic1", desc: "Livraison et inspection des retours" },
   { role: "SUPPORT", username: "support1", pass: "support1", desc: "Assistance et litiges clients" },
+  { role: "FINANCE_AGENT", username: "finance1", pass: "finance1", desc: "Validation des virements (M5)" },
   { role: "MERCHANT", username: "merchant1", pass: "merchant1", desc: "Boutique mrc_007" },
   { role: "MERCHANT", username: "merchant2", pass: "merchant2", desc: "Boutique mrc_008" },
   { role: "SUPPLIER", username: "supplier1", pass: "supplier1", desc: "Catalogue et stock de sup_001" },

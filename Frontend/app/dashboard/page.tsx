@@ -1,6 +1,7 @@
 import { auth } from "@/auth";
 import { redirect } from "next/navigation";
 import Link from "next/link";
+import { FINANCE_ROLES } from "@/lib/m5";
 import {
   ShieldAlert,
   User,
@@ -26,9 +27,7 @@ export default async function DashboardPage() {
 
   const { user, roles = [], error } = session;
   const isAdmin = roles.includes("ADMIN");
-  const canViewFinance = roles.some((role) =>
-    ["ADMIN", "MERCHANT", "ECOMMERCANT", "SUPPLIER", "FOURNISSEUR"].includes(role)
-  );
+  const canViewFinance = roles.some((role) => FINANCE_ROLES.includes(role));
 
   return (
     <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col">
@@ -335,12 +334,12 @@ export default async function DashboardPage() {
                 <div>
                   <div className="mb-3 flex items-center justify-between">
                     <span className="rounded border border-teal-500/30 bg-teal-500/20 px-2 py-0.5 text-[11px] font-semibold text-teal-300">
-                      MERCHANT / SUPPLIER / ADMIN
+                      MERCHANT / SUPPLIER / FINANCE_AGENT
                     </span>
                   </div>
                   <h3 className="text-base font-bold text-white">Finances &amp; wallets</h3>
                   <p className="mt-1 text-xs text-slate-400">
-                    Commissions plateforme pour ADMIN. Les wallets et payouts restent protégés jusqu’à validation du mapping d’identifiants.
+                    Wallet, historique et demandes de retrait ; validation des virements et rapport de la plateforme.
                   </p>
                 </div>
                 <div className="mt-4 border-t border-slate-700/50 pt-4">

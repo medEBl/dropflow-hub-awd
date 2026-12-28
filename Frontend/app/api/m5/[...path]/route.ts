@@ -1,11 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerAuthContext, withAuthCookies } from "@/lib/server/keycloak-session";
+import { FINANCE_ROLES, MERCHANT_ROLES, STAFF_ROLES, SUPPLIER_ROLES } from "@/lib/m5";
 
 const TARGET =
   process.env.M5_API_URL || process.env.GATEWAY_URL || process.env.NEXT_PUBLIC_GATEWAY_URL || "http://localhost:8080";
-const ADMIN_ROLES = ["ADMIN"];
-const MERCHANT_ROLES = ["MERCHANT", "ECOMMERCANT"];
-const SUPPLIER_ROLES = ["SUPPLIER", "FOURNISSEUR"];
+// Seules ces routes sont relayées. M5 revérifie le rôle et le propriétaire du wallet avec le jeton.
+const ID = "[\\w-][\\w.-]{0,63}";
+const ROUTES: { method: string; path: RegExp; roles: string[] }[] = [
+  { method: "GET", path: new RegExp(`^wallets/${ID}$`), roles: FINANCE_ROLES },
+  { method: "GET", path: new RegExp(`^transactions/merchant/${ID}/history$`), roles: [...MERCHANT_ROLES, ...STAFF_ROLES] },
+  { method: "GET", path: new RegExp(`^transactions/supplier/${ID}/history$`), roles: [...SUPPLIER_ROLES, ...STAFF_ROLES] },
+  { method: "GET", path: new RegExp(`^settlements/merchant/${ID}$`), roles: [...MERCHANT_ROLES, ...STAFF_ROLES] },
+  { method: "GET", path: /^payouts$/, roles: [...MERCHANT_ROLES, ...STAFF_ROLES] },
+  { method: "POST", path: /^payouts$/, roles: MERCHANT_ROLES },
+  { method: "PUT", path: /^payouts\/\d+\/(approve|reject)$/, roles: STAFF_ROLES },
+  { method: "POST", path: /^settlements\/calculate$/, roles: STAFF_ROLES },
+  { method: "GET", path: /^transactions\/platform\/(commissions|report|commission-rules)$/, roles: STAFF_ROLES },
+  { method: "POST", path: /^transactions\/platform\/commission-rules$/, roles: STAFF_ROLES },
+];
 
 export const dynamic = "force-dynamic";
 
@@ -15,12 +27,13 @@ function failure(status: number, title: string, detail: string) {
 
 async function relay(req: NextRequest, { params }: { params: Promise<{ path: string[] }> }) {
   const path = (await params).path.join("/");
-  const commissionPath = path === "transactions/platform/commissions";
-  const merchantPath = path.match(/^transactions\/merchant\/([1-9]\d*)\/(wallet|history|payout|payouts)$/);
-  const supplierPath = path.match(/^transactions\/supplier\/([1-9]\d*)\/(wallet|history)$/);
-
-  if (!commissionPath && !merchantPath && !supplierPath) {
+  const candidates = ROUTES.filter((route) => route.path.test(path));
+  if (candidates.length === 0) {
     return failure(404, "Route M5 non relayée", "Cette route n'est pas exposée par le proxy financier.");
+  }
+  const route = candidates.find((candidate) => candidate.method === req.method);
+  if (!route) {
+    return failure(405, "Méthode non autorisée", "Cette méthode HTTP n'est pas autorisée pour cette route M5.");
   }
 
   const authContext = await getServerAuthContext(req);
@@ -32,27 +45,11 @@ async function relay(req: NextRequest, { params }: { params: Promise<{ path: str
   }
 
   const roles = authContext.session.roles ?? [];
-  if (commissionPath && !roles.some((role) => ADMIN_ROLES.includes(role))) {
-    return withAuthCookies(failure(403, "Accès refusé", "Le rôle ADMIN est requis pour consulter les commissions plateforme."), authContext.setCookies);
-  }
-
-  if (merchantPath || supplierPath) {
-    const isMerchant = Boolean(merchantPath);
-    const allowedRoles = isMerchant ? MERCHANT_ROLES : SUPPLIER_ROLES;
-    if (!roles.some((role) => allowedRoles.includes(role))) {
-      return withAuthCookies(failure(403, "Accès refusé", `Un rôle ${isMerchant ? "MERCHANT" : "SUPPLIER"} est requis.`), authContext.setCookies);
-    }
-
-    if (process.env.M5_WALLET_ACCESS_ENABLED !== "true") {
-      return withAuthCookies(failure(409, "Identité financière non validée", "Les wallets et payouts sont bloqués jusqu'à validation du mapping Keycloak–M5."), authContext.setCookies);
-    }
-    const [, operation] = (merchantPath ?? supplierPath)!.slice(1);
-    const readOperation = operation !== "payout";
-    if (!(readOperation && req.method === "GET") && !(isMerchant && operation === "payout" && req.method === "POST")) {
-      return withAuthCookies(failure(405, "Méthode non autorisée", "Cette méthode HTTP n'est pas autorisée pour cette route M5."), authContext.setCookies);
-    }
-  } else if (req.method !== "GET") {
-    return withAuthCookies(failure(405, "Méthode non autorisée", "Seule la lecture des commissions plateforme est autorisée."), authContext.setCookies);
+  if (!roles.some((role) => route.roles.includes(role))) {
+    return withAuthCookies(
+      failure(403, "Accès refusé", `Rôle requis : ${route.roles.join(", ")}.`),
+      authContext.setCookies
+    );
   }
 
   const headers = new Headers({ "Content-Type": "application/json" });
@@ -77,4 +74,4 @@ async function relay(req: NextRequest, { params }: { params: Promise<{ path: str
   }), authContext.setCookies);
 }
 
-export { relay as GET, relay as POST };
+export { relay as GET, relay as POST, relay as PUT };
