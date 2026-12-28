@@ -1,0 +1,4 @@
+# Seuls pom.xml et src sont envoyés à Docker : le jar est construit dans l'image (jamais le .env)
+*
+!pom.xml
+!src

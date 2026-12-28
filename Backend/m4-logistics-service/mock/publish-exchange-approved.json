@@ -1,0 +1,6 @@
+{
+  "properties": { "content_type": "application/json", "delivery_mode": 2 },
+  "routing_key": "exchange.approved",
+  "payload": "{\"eventType\":\"EXCHANGE_APPROVED\",\"eventId\":\"b74f7bf9-7de2-4eac-bc38-d78c60abdf67\",\"occurredAt\":\"2026-12-10T22:24:21.591389Z\",\"exchangeId\":19,\"orderId\":\"1042\",\"merchantId\":\"mrc_007\",\"productId\":\"prd_tshirt_m\",\"returnedSku\":\"TSHIRT-M\",\"replacementProductId\":\"prd_tshirt_l\",\"replacementSku\":\"TSHIRT-L\",\"quantity\":1,\"restock\":true,\"itemCondition\":\"INTACT_SEALED\"}",
+  "payload_encoding": "string"
+}
