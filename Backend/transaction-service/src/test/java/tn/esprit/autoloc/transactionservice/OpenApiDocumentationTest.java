@@ -25,7 +25,7 @@ class OpenApiDocumentationTest {
 
         assertEquals("/api/transactions", FinancialTransactionController.class
                 .getAnnotation(RequestMapping.class).value()[0]);
-        var merchantWallet = FinancialTransactionController.class.getMethod("merchantWallet", Long.class);
+        var merchantWallet = FinancialTransactionController.class.getMethod("merchantWallet", String.class);
         assertEquals("/merchant/{merchantId}/wallet", merchantWallet.getAnnotation(GetMapping.class).value()[0]);
         assertEquals("/api/settlements", SettlementController.class
                 .getAnnotation(RequestMapping.class).value()[0]);

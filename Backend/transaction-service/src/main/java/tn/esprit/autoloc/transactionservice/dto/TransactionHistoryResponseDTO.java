@@ -11,8 +11,8 @@ public class TransactionHistoryResponseDTO {
 
     private Long orderId;
     private Long payoutId;
-    private Long supplierId;
-    private Long merchantId;
+    private String supplierId;
+    private String merchantId;
     private TransactionType transactionType;
     private BigDecimal amount;
     private String description;
@@ -26,10 +26,10 @@ public class TransactionHistoryResponseDTO {
     public void setOrderId(Long orderId) { this.orderId = orderId; }
     public Long getPayoutId() { return payoutId; }
     public void setPayoutId(Long payoutId) { this.payoutId = payoutId; }
-    public Long getSupplierId() { return supplierId; }
-    public void setSupplierId(Long supplierId) { this.supplierId = supplierId; }
-    public Long getMerchantId() { return merchantId; }
-    public void setMerchantId(Long merchantId) { this.merchantId = merchantId; }
+    public String getSupplierId() { return supplierId; }
+    public void setSupplierId(String supplierId) { this.supplierId = supplierId; }
+    public String getMerchantId() { return merchantId; }
+    public void setMerchantId(String merchantId) { this.merchantId = merchantId; }
     public TransactionType getTransactionType() { return transactionType; }
     public void setTransactionType(TransactionType transactionType) { this.transactionType = transactionType; }
     public BigDecimal getAmount() { return amount; }

@@ -34,11 +34,11 @@ public class OrderSettlement {
     @Column(name = "order_id", nullable = false, unique = true)
     private Long orderId;
 
-    @Column(nullable = false)
-    private Long supplierId;
+    @Column(length = 64)
+    private String supplierId;
 
-    @Column(nullable = false)
-    private Long merchantId;
+    @Column(nullable = false, length = 64)
+    private String merchantId;
 
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal sellingPrice;
@@ -102,19 +102,19 @@ public class OrderSettlement {
         this.orderId = orderId;
     }
 
-    public Long getSupplierId() {
+    public String getSupplierId() {
         return supplierId;
     }
 
-    public void setSupplierId(Long supplierId) {
+    public void setSupplierId(String supplierId) {
         this.supplierId = supplierId;
     }
 
-    public Long getMerchantId() {
+    public String getMerchantId() {
         return merchantId;
     }
 
-    public void setMerchantId(Long merchantId) {
+    public void setMerchantId(String merchantId) {
         this.merchantId = merchantId;
     }
 

@@ -1,5 +1,8 @@
 package tn.esprit.autoloc.transactionservice.service;
 
+import tn.esprit.autoloc.transactionservice.exception.OrderNotFoundException;
+import tn.esprit.autoloc.transactionservice.entity.LedgerEntry;
+import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tn.esprit.autoloc.transactionservice.dto.RefundRequestDTO;
@@ -24,14 +27,17 @@ public class RefundService {
     private final OrderSettlementRepository settlementRepository;
     private final MerchantWalletRepository merchantWalletRepository;
     private final TransactionHistoryRepository transactionHistoryRepository;
+    private final LedgerService ledgerService;
 
     public RefundService(
             OrderSettlementRepository settlementRepository,
             MerchantWalletRepository merchantWalletRepository,
-            TransactionHistoryRepository transactionHistoryRepository) {
+            TransactionHistoryRepository transactionHistoryRepository,
+            LedgerService ledgerService) {
         this.settlementRepository = settlementRepository;
         this.merchantWalletRepository = merchantWalletRepository;
         this.transactionHistoryRepository = transactionHistoryRepository;
+        this.ledgerService = ledgerService;
     }
 
     @Transactional
@@ -40,7 +46,7 @@ public class RefundService {
             throw new InvalidFinancialAmountException("A positive orderId is required");
         }
         OrderSettlement settlement = settlementRepository.findLockedByOrderId(request.getOrderId())
-                .orElseThrow(() -> new IllegalArgumentException("Settlement for order was not found"));
+                .orElseThrow(() -> new OrderNotFoundException("Settlement for order was not found"));
         if (settlement.getStatus() == SettlementStatus.REVERSED
                 || transactionHistoryRepository.existsByOrderIdAndTransactionType(
                         request.getOrderId(), TransactionType.REFUND)) {
@@ -57,6 +63,10 @@ public class RefundService {
         }
         wallet.setAvailableBalance(wallet.getAvailableBalance().subtract(settlement.getMerchantEarning()));
         merchantWalletRepository.save(wallet);
+
+        ledgerService.post(settlement.getOrderId(), null, List.of(
+                LedgerEntry.debit(LedgerService.merchant(settlement.getMerchantId()), settlement.getMerchantEarning()),
+                LedgerEntry.credit(LedgerService.COD, settlement.getMerchantEarning())));
 
         settlement.setStatus(SettlementStatus.REVERSED);
         settlementRepository.save(settlement);

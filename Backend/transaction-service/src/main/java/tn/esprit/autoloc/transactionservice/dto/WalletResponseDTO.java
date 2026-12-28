@@ -6,8 +6,8 @@ import java.math.BigDecimal;
 @Schema(description = "Soldes persistés du wallet. Le service ne retourne pas de solde en attente distinct.")
 public class WalletResponseDTO {
 
-    @Schema(description = "Identifiant numérique du propriétaire dans M5")
-    private Long ownerId;
+    @Schema(description = "Identifiant du propriétaire (merchant_id ou supplier_id Keycloak)")
+    private String ownerId;
     @Schema(description = "Type du wallet")
     private String walletType;
     @Schema(description = "Gains cumulés calculés par M5")
@@ -18,15 +18,15 @@ public class WalletResponseDTO {
     public WalletResponseDTO() {
     }
 
-    public WalletResponseDTO(Long ownerId, String walletType, BigDecimal totalEarnings, BigDecimal availableBalance) {
+    public WalletResponseDTO(String ownerId, String walletType, BigDecimal totalEarnings, BigDecimal availableBalance) {
         this.ownerId = ownerId;
         this.walletType = walletType;
         this.totalEarnings = totalEarnings;
         this.availableBalance = availableBalance;
     }
 
-    public Long getOwnerId() { return ownerId; }
-    public void setOwnerId(Long ownerId) { this.ownerId = ownerId; }
+    public String getOwnerId() { return ownerId; }
+    public void setOwnerId(String ownerId) { this.ownerId = ownerId; }
     public String getWalletType() { return walletType; }
     public void setWalletType(String walletType) { this.walletType = walletType; }
     public BigDecimal getTotalEarnings() { return totalEarnings; }

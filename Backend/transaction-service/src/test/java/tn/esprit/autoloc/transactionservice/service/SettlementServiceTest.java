@@ -6,6 +6,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
+import tn.esprit.autoloc.transactionservice.repository.CommissionRuleRepository;
+import tn.esprit.autoloc.transactionservice.repository.LedgerEntryRepository;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.hibernate.exception.ConstraintViolationException;
@@ -50,6 +53,10 @@ class SettlementServiceTest {
     @Mock private TransactionHistoryRepository transactionHistoryRepository;
     @Mock private TransactionRepository transactionRepository;
 
+    @Mock private CommissionRuleRepository commissionRuleRepository;
+    @Mock private LedgerEntryRepository ledgerEntryRepository;
+    @Mock private ApplicationEventPublisher events;
+
     private SettlementService service;
 
     @BeforeEach
@@ -60,21 +67,23 @@ class SettlementServiceTest {
                 settlementRepository,
                 transactionHistoryRepository,
                 transactionRepository,
-                1L,
-                new BigDecimal("0.10"));
+                new CommissionService(commissionRuleRepository, new BigDecimal("0.10")),
+                new LedgerService(ledgerEntryRepository),
+                events,
+                "PLATFORM");
     }
 
     @Test
     void settles20And35WithSupplierPaidDirectlyMerchantCredited1350AndCommission150() {
         SupplierWallet supplierWallet = new SupplierWallet();
-        supplierWallet.setSupplierId(10L);
+        supplierWallet.setSupplierId("sup_10");
         MerchantWallet merchantWallet = new MerchantWallet();
-        merchantWallet.setMerchantId(20L);
+        merchantWallet.setMerchantId("mrc_20");
         when(settlementRepository.existsByOrderId(1001L)).thenReturn(false);
         when(settlementRepository.saveAndFlush(any(OrderSettlement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
-        when(supplierWalletRepository.findBySupplierIdForUpdate(10L)).thenReturn(Optional.of(supplierWallet));
-        when(merchantWalletRepository.findByMerchantIdForUpdate(20L)).thenReturn(Optional.of(merchantWallet));
+        when(supplierWalletRepository.findBySupplierIdForUpdate("sup_10")).thenReturn(Optional.of(supplierWallet));
+        when(merchantWalletRepository.findByMerchantIdForUpdate("mrc_20")).thenReturn(Optional.of(merchantWallet));
         when(supplierWalletRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(merchantWalletRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(transactionHistoryRepository.save(any(TransactionHistory.class)))
@@ -151,10 +160,8 @@ class SettlementServiceTest {
         when(settlementRepository.existsByOrderId(1001L)).thenReturn(false);
         when(settlementRepository.saveAndFlush(any(OrderSettlement.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
-        when(supplierWalletRepository.findBySupplierIdForUpdate(10L)).thenReturn(Optional.of(new SupplierWallet()));
-        when(merchantWalletRepository.findByMerchantIdForUpdate(20L)).thenReturn(Optional.of(new MerchantWallet()));
+        when(supplierWalletRepository.findBySupplierIdForUpdate("sup_10")).thenReturn(Optional.of(new SupplierWallet()));
         when(supplierWalletRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        when(merchantWalletRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(transactionHistoryRepository.save(any(TransactionHistory.class)))
                 .thenThrow(new IllegalStateException("simulated persistence failure"));
 
@@ -190,7 +197,8 @@ class SettlementServiceTest {
 
         assertThrows(OrderAlreadySettledException.class,
                 () -> service.processSettlement(request("DELIVERED")));
-        verifyNoInteractions(supplierWalletRepository, merchantWalletRepository, transactionHistoryRepository);
+        verifyNoInteractions(supplierWalletRepository, merchantWalletRepository, transactionHistoryRepository,
+                mock(LedgerService.class));
     }
 
     @Test
@@ -233,11 +241,11 @@ class SettlementServiceTest {
         });
 
         SupplierWallet supplierWallet = new SupplierWallet();
-        supplierWallet.setSupplierId(10L);
+        supplierWallet.setSupplierId("sup_10");
         MerchantWallet merchantWallet = new MerchantWallet();
-        merchantWallet.setMerchantId(20L);
-        when(supplierWalletRepository.findBySupplierIdForUpdate(10L)).thenReturn(Optional.of(supplierWallet));
-        when(merchantWalletRepository.findByMerchantIdForUpdate(20L)).thenReturn(Optional.of(merchantWallet));
+        merchantWallet.setMerchantId("mrc_20");
+        when(supplierWalletRepository.findBySupplierIdForUpdate("sup_10")).thenReturn(Optional.of(supplierWallet));
+        when(merchantWalletRepository.findByMerchantIdForUpdate("mrc_20")).thenReturn(Optional.of(merchantWallet));
         when(supplierWalletRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(merchantWalletRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(transactionHistoryRepository.save(any(TransactionHistory.class)))
@@ -276,8 +284,8 @@ class SettlementServiceTest {
     private SettlementRequestDTO request(String status) {
         SettlementRequestDTO request = new SettlementRequestDTO();
         request.setOrderId(1001L);
-        request.setSupplierId(10L);
-        request.setMerchantId(20L);
+        request.setSupplierId("sup_10");
+        request.setMerchantId("mrc_20");
         request.setSupplierPrice(new BigDecimal("20.00"));
         request.setSellingPrice(new BigDecimal("35.00"));
         request.setOrderStatus(status);

@@ -34,7 +34,8 @@ class RefundServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new RefundService(settlementRepository, merchantWalletRepository, transactionHistoryRepository);
+        service = new RefundService(settlementRepository, merchantWalletRepository, transactionHistoryRepository,
+                mock(LedgerService.class));
     }
 
     @Test
@@ -58,7 +59,7 @@ class RefundServiceTest {
         when(settlementRepository.findLockedByOrderId(99L)).thenReturn(Optional.of(settlement));
         when(transactionHistoryRepository.existsByOrderIdAndTransactionType(99L, TransactionType.REFUND))
                 .thenReturn(false);
-        when(merchantWalletRepository.findByMerchantIdForUpdate(20L)).thenReturn(Optional.of(wallet));
+        when(merchantWalletRepository.findByMerchantIdForUpdate("mrc_20")).thenReturn(Optional.of(wallet));
         when(transactionHistoryRepository.save(any(TransactionHistory.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -79,7 +80,7 @@ class RefundServiceTest {
         when(settlementRepository.findLockedByOrderId(99L)).thenReturn(Optional.of(settlement));
         when(transactionHistoryRepository.existsByOrderIdAndTransactionType(99L, TransactionType.REFUND))
                 .thenReturn(false);
-        when(merchantWalletRepository.findByMerchantIdForUpdate(20L)).thenReturn(Optional.of(wallet));
+        when(merchantWalletRepository.findByMerchantIdForUpdate("mrc_20")).thenReturn(Optional.of(wallet));
 
         assertThrows(InsufficientBalanceException.class, () -> service.refundOrder(request()));
 
@@ -95,7 +96,7 @@ class RefundServiceTest {
         when(settlementRepository.findLockedByOrderId(99L)).thenReturn(Optional.of(settlement));
         when(transactionHistoryRepository.existsByOrderIdAndTransactionType(99L, TransactionType.REFUND))
                 .thenReturn(false);
-        when(merchantWalletRepository.findByMerchantIdForUpdate(20L)).thenReturn(Optional.of(wallet));
+        when(merchantWalletRepository.findByMerchantIdForUpdate("mrc_20")).thenReturn(Optional.of(wallet));
 
         assertThrows(InsufficientBalanceException.class, () -> service.refundOrder(request()));
 
@@ -107,8 +108,8 @@ class RefundServiceTest {
     private OrderSettlement processedSettlement() {
         OrderSettlement settlement = new OrderSettlement();
         settlement.setOrderId(99L);
-        settlement.setSupplierId(10L);
-        settlement.setMerchantId(20L);
+        settlement.setSupplierId("sup_10");
+        settlement.setMerchantId("mrc_20");
         settlement.setMerchantEarning(new BigDecimal("13.50"));
         settlement.setStatus(SettlementStatus.PROCESSED);
         return settlement;
@@ -116,7 +117,7 @@ class RefundServiceTest {
 
     private MerchantWallet wallet(String balance) {
         MerchantWallet wallet = new MerchantWallet();
-        wallet.setMerchantId(20L);
+        wallet.setMerchantId("mrc_20");
         wallet.setAvailableBalance(new BigDecimal(balance));
         return wallet;
     }

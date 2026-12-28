@@ -30,7 +30,14 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import tn.esprit.autoloc.transactionservice.config.SecurityConfig;
 import tn.esprit.autoloc.transactionservice.exception.ApiExceptionHandler;
-import tn.esprit.autoloc.transactionservice.security.WalletIdentityAccess;
+import tn.esprit.autoloc.transactionservice.security.WalletAccess;
+import tn.esprit.autoloc.transactionservice.dto.PayoutResponseDTO;
+import tn.esprit.autoloc.transactionservice.dto.WalletResponseDTO;
+import tn.esprit.autoloc.transactionservice.enums.PayoutStatus;
+import tn.esprit.autoloc.transactionservice.exception.DependencyUnavailableException;
+import tn.esprit.autoloc.transactionservice.exception.OrderAlreadySettledException;
+import tn.esprit.autoloc.transactionservice.service.CommissionService;
+import tn.esprit.autoloc.transactionservice.service.DeliveredOrderService;
 import tn.esprit.autoloc.transactionservice.service.PlatformCommissionService;
 import tn.esprit.autoloc.transactionservice.service.PayoutService;
 import tn.esprit.autoloc.transactionservice.service.RefundService;
@@ -42,20 +49,23 @@ import tn.esprit.autoloc.transactionservice.service.WalletService;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(
-        controllers = {FinancialTransactionController.class, SettlementController.class, TransactionController.class},
+        controllers = {FinancialTransactionController.class, SettlementController.class, TransactionController.class,
+                WalletController.class, PayoutController.class},
         properties = {
                 "spring.security.oauth2.resourceserver.jwt.issuer-uri=https://issuer.test/realms/dropflow",
                 "dropflow.delivery.api-token=test-delivery-token",
-                "dropflow.m5.wallet-access-enabled=true"
+                "spring.cloud.config.enabled=false"
         })
 @AutoConfigureMockMvc(print = MockMvcPrint.NONE)
-@Import({SecurityConfig.class, ApiExceptionHandler.class, TrustedDeliverySource.class})
+@Import({SecurityConfig.class, ApiExceptionHandler.class, TrustedDeliverySource.class, WalletAccess.class})
 class TransactionServiceSecurityWebTest {
 
     private static final String ISSUER = "https://issuer.test/realms/dropflow";
@@ -77,7 +87,9 @@ class TransactionServiceSecurityWebTest {
     @MockitoBean
     TransactionService transactionService;
     @MockitoBean
-    WalletIdentityAccess walletIdentityAccess;
+    DeliveredOrderService deliveredOrderService;
+    @MockitoBean
+    CommissionService commissionService;
     @MockitoBean
     JwtDecoder jwtDecoder;
 
@@ -106,7 +118,7 @@ class TransactionServiceSecurityWebTest {
     }
 
     @Test
-    void issuerAndRoleAreValidatedAndOnlyAdminCanReadCommissions() throws Exception {
+    void issuerAndRoleAreValidatedAndMerchantCannotReadCommissions() throws Exception {
         mvc.perform(get("/api/transactions/platform/commissions")
                         .header("Authorization", "Bearer " + token(TEST_KEYS, "admin", "ADMIN", null, null,
                                 "https://wrong-issuer.test/realms/dropflow")))
@@ -124,10 +136,7 @@ class TransactionServiceSecurityWebTest {
     }
 
     @Test
-    void merchantAndSupplierCannotReadWalletsOutsideTheirPersistedIdentity() throws Exception {
-        when(walletIdentityAccess.ownsMerchant(any(), eq(42L))).thenReturn(false);
-        when(walletIdentityAccess.ownsSupplier(any(), eq(17L))).thenReturn(false);
-
+    void merchantAndSupplierCannotReadWalletsOfSomeoneElse() throws Exception {
         mvc.perform(get("/api/transactions/merchant/42/wallet")
                         .header("Authorization", "Bearer " + token(TEST_KEYS, "merchant-sub", "MERCHANT", "merchant_id", "mrc_007")))
                 .andExpect(status().isForbidden());
@@ -136,6 +145,65 @@ class TransactionServiceSecurityWebTest {
                 .andExpect(status().isForbidden());
 
         verifyNoInteractions(walletService);
+    }
+
+    @Test
+    void ownersReadTheirWalletAndTheFinanceAgentReadsAnyWallet() throws Exception {
+        when(walletService.getMerchantWallet("mrc_007")).thenReturn(new WalletResponseDTO());
+        mvc.perform(get("/api/wallets/mrc_007")
+                        .header("Authorization", "Bearer " + token(TEST_KEYS, "sub", "MERCHANT", "merchant_id", "mrc_007")))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/wallets/mrc_008")
+                        .header("Authorization", "Bearer " + token(TEST_KEYS, "sub", "MERCHANT", "merchant_id", "mrc_007")))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/settlements/merchant/mrc_008")
+                        .header("Authorization", "Bearer " + token(TEST_KEYS, "sub", "MERCHANT", "merchant_id", "mrc_007")))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/wallets/sup_001")
+                        .header("Authorization", "Bearer " + token(TEST_KEYS, "fin", "FINANCE_AGENT", null, null)))
+                .andExpect(status().isOk());
+        verify(walletService).getWallet("sup_001");
+    }
+
+    @Test
+    void payoutIsRequestedForTheTokensMerchantAndApprovedOnlyByFinance() throws Exception {
+        String body = "{\"amount\":50,\"idempotencyKey\":\"key-1\"}";
+        when(payoutService.requestPayout(eq("mrc_007"), any())).thenReturn(new PayoutResponseDTO());
+        String merchant = "Bearer " + token(TEST_KEYS, "sub", "MERCHANT", "merchant_id", "mrc_007");
+        String finance = "Bearer " + token(TEST_KEYS, "fin", "FINANCE_AGENT", null, null);
+
+        mvc.perform(post("/api/payouts").header("Authorization", merchant)
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isCreated());
+        verify(payoutService).requestPayout(eq("mrc_007"), any());
+        mvc.perform(post("/api/payouts").header("Authorization", finance)
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isForbidden());
+
+        mvc.perform(put("/api/payouts/3/approve").header("Authorization", merchant)).andExpect(status().isForbidden());
+        mvc.perform(put("/api/payouts/3/approve").header("Authorization", finance)).andExpect(status().isOk());
+        verify(payoutService).decide(3L, PayoutStatus.APPROVED, null);
+
+        mvc.perform(get("/api/payouts").header("Authorization", merchant)).andExpect(status().isOk());
+        verify(payoutService).list("mrc_007", null);
+        mvc.perform(get("/api/payouts?status=REQUESTED").header("Authorization", finance)).andExpect(status().isOk());
+        verify(payoutService).list(null, PayoutStatus.REQUESTED);
+    }
+
+    @Test
+    void calculateAnswers409ForAReplayAnd503WhenM1IsDown() throws Exception {
+        String finance = "Bearer " + token(TEST_KEYS, "fin", "FINANCE_AGENT", null, null);
+        when(deliveredOrderService.settle(eq(1L), any(), any())).thenThrow(new OrderAlreadySettledException("done"));
+        when(deliveredOrderService.settle(eq(2L), any(), any())).thenThrow(new DependencyUnavailableException("M1"));
+
+        for (var expected : Map.of(1, 409, 2, 503, 3, 201).entrySet()) {
+            mvc.perform(post("/api/settlements/calculate").header("Authorization", finance)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"orderId\":" + expected.getKey() + ",\"codCollected\":129}"))
+                    .andExpect(status().is(expected.getValue()));
+        }
+        mvc.perform(post("/api/settlements/calculate")
+                        .header("Authorization", "Bearer " + token(TEST_KEYS, "sub", "MERCHANT", "merchant_id", "mrc_007"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"orderId\":3,\"codCollected\":129}"))
+                .andExpect(status().isForbidden());
     }
 
     @Test

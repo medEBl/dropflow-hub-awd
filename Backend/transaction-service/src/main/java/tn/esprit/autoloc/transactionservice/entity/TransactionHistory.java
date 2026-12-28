@@ -22,7 +22,7 @@ import java.time.LocalDateTime;
         name = "transaction_history",
         uniqueConstraints = @UniqueConstraint(
                 name = "uk_transaction_history_order_type",
-                columnNames = {"order_id", "transaction_type"}
+                columnNames = {"order_id", "transaction_type", "supplier_id"}
         ),
         indexes = {
                 @Index(name = "idx_history_supplier_created", columnList = "supplier_id, created_at"),
@@ -40,11 +40,11 @@ public class TransactionHistory {
     @Column(name = "order_id", nullable = false)
     private Long orderId;
 
-    @Column(name = "supplier_id", nullable = false)
-    private Long supplierId;
+    @Column(name = "supplier_id", length = 64)
+    private String supplierId;
 
-    @Column(name = "merchant_id", nullable = false)
-    private Long merchantId;
+    @Column(name = "merchant_id", nullable = false, length = 64)
+    private String merchantId;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "transaction_type", nullable = false, length = 50)
@@ -68,8 +68,8 @@ public class TransactionHistory {
 
     public TransactionHistory(
             Long orderId,
-            Long supplierId,
-            Long merchantId,
+            String supplierId,
+            String merchantId,
             TransactionType transactionType,
             BigDecimal amount,
             String description,
@@ -102,19 +102,19 @@ public class TransactionHistory {
         this.orderId = orderId;
     }
 
-    public Long getSupplierId() {
+    public String getSupplierId() {
         return supplierId;
     }
 
-    public void setSupplierId(Long supplierId) {
+    public void setSupplierId(String supplierId) {
         this.supplierId = supplierId;
     }
 
-    public Long getMerchantId() {
+    public String getMerchantId() {
         return merchantId;
     }
 
-    public void setMerchantId(Long merchantId) {
+    public void setMerchantId(String merchantId) {
         this.merchantId = merchantId;
     }
 

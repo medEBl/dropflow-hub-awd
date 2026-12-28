@@ -1,5 +1,10 @@
 package tn.esprit.autoloc.transactionservice.controller;
 
+import org.springframework.web.bind.annotation.RequestParam;
+import tn.esprit.autoloc.transactionservice.dto.CommissionRuleDTO;
+import tn.esprit.autoloc.transactionservice.dto.FinancialReportDTO;
+import tn.esprit.autoloc.transactionservice.service.CommissionService;
+import java.time.LocalDate;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -11,9 +16,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -38,7 +41,7 @@ import tn.esprit.autoloc.transactionservice.service.RefundService;
 import tn.esprit.autoloc.transactionservice.service.SettlementService;
 import tn.esprit.autoloc.transactionservice.service.WalletService;
 import tn.esprit.autoloc.transactionservice.service.TrustedDeliverySource;
-import tn.esprit.autoloc.transactionservice.security.WalletIdentityAccess;
+import tn.esprit.autoloc.transactionservice.security.WalletAccess;
 
 import java.util.List;
 
@@ -53,7 +56,8 @@ public class FinancialTransactionController {
     private final RefundService refundService;
     private final PlatformCommissionService platformCommissionService;
     private final TrustedDeliverySource trustedDeliverySource;
-    private final WalletIdentityAccess walletIdentityAccess;
+    private final WalletAccess walletAccess;
+    private final CommissionService commissionService;
 
     public FinancialTransactionController(
             SettlementService settlementService,
@@ -62,14 +66,16 @@ public class FinancialTransactionController {
             RefundService refundService,
             PlatformCommissionService platformCommissionService,
             TrustedDeliverySource trustedDeliverySource,
-            WalletIdentityAccess walletIdentityAccess) {
+            WalletAccess walletAccess,
+            CommissionService commissionService) {
         this.settlementService = settlementService;
         this.walletService = walletService;
         this.payoutService = payoutService;
         this.refundService = refundService;
         this.platformCommissionService = platformCommissionService;
         this.trustedDeliverySource = trustedDeliverySource;
-        this.walletIdentityAccess = walletIdentityAccess;
+        this.walletAccess = walletAccess;
+        this.commissionService = commissionService;
     }
 
     @PostMapping("/settlements")
@@ -93,19 +99,19 @@ public class FinancialTransactionController {
     }
 
     @GetMapping("/merchant/{merchantId}/wallet")
-    @PreAuthorize("hasRole('MERCHANT')")
+    @PreAuthorize("hasAnyRole('MERCHANT','ADMIN','FINANCE_AGENT')")
     @SecurityRequirement(name = "keycloakBearer")
     @Operation(summary = "Consulter le wallet marchand", description = "Retourne les gains totaux et le solde disponible du marchand.")
-    public WalletResponseDTO merchantWallet(@Parameter(description = "Identifiant numérique M5 du marchand") @PathVariable Long merchantId) {
+    public WalletResponseDTO merchantWallet(@Parameter(description = "Identifiant du marchand") @PathVariable String merchantId) {
         requireMerchantOwner(merchantId);
         return walletService.getMerchantWallet(merchantId);
     }
 
     @GetMapping("/merchant/{merchantId}/history")
-    @PreAuthorize("hasRole('MERCHANT')")
+    @PreAuthorize("hasAnyRole('MERCHANT','ADMIN','FINANCE_AGENT')")
     @SecurityRequirement(name = "keycloakBearer")
     @Operation(summary = "Consulter l'historique marchand")
-    public List<TransactionHistoryResponseDTO> merchantHistory(@Parameter(description = "Identifiant numérique M5 du marchand") @PathVariable Long merchantId) {
+    public List<TransactionHistoryResponseDTO> merchantHistory(@Parameter(description = "Identifiant du marchand") @PathVariable String merchantId) {
         requireMerchantOwner(merchantId);
         return walletService.getMerchantHistory(merchantId);
     }
@@ -121,41 +127,41 @@ public class FinancialTransactionController {
             @ApiResponse(responseCode = "409", description = "Solde insuffisant ou clé d'idempotence en conflit", content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
     })
     public ResponseEntity<PayoutResponseDTO> payout(
-            @Parameter(description = "Identifiant numérique M5 du marchand") @PathVariable Long merchantId,
+            @Parameter(description = "Identifiant du marchand") @PathVariable String merchantId,
             @Valid @RequestBody PayoutRequestDTO request) {
         requireMerchantOwner(merchantId);
         return ResponseEntity.status(HttpStatus.CREATED).body(payoutService.requestPayout(merchantId, request));
     }
 
     @GetMapping("/merchant/{merchantId}/payouts")
-    @PreAuthorize("hasRole('MERCHANT')")
+    @PreAuthorize("hasAnyRole('MERCHANT','ADMIN','FINANCE_AGENT')")
     @SecurityRequirement(name = "keycloakBearer")
     @Operation(summary = "Lister les payouts marchands et leurs statuts")
-    public List<PayoutResponseDTO> merchantPayouts(@Parameter(description = "Identifiant numérique M5 du marchand") @PathVariable Long merchantId) {
+    public List<PayoutResponseDTO> merchantPayouts(@Parameter(description = "Identifiant du marchand") @PathVariable String merchantId) {
         requireMerchantOwner(merchantId);
         return payoutService.getMerchantPayouts(merchantId);
     }
 
     @GetMapping("/supplier/{supplierId}/wallet")
-    @PreAuthorize("hasRole('SUPPLIER')")
+    @PreAuthorize("hasAnyRole('SUPPLIER','ADMIN','FINANCE_AGENT')")
     @SecurityRequirement(name = "keycloakBearer")
     @Operation(summary = "Consulter le wallet fournisseur", description = "Retourne les gains totaux et le solde disponible du fournisseur.")
-    public WalletResponseDTO supplierWallet(@Parameter(description = "Identifiant numérique M5 du fournisseur") @PathVariable Long supplierId) {
+    public WalletResponseDTO supplierWallet(@Parameter(description = "Identifiant du fournisseur") @PathVariable String supplierId) {
         requireSupplierOwner(supplierId);
         return walletService.getSupplierWallet(supplierId);
     }
 
     @GetMapping("/supplier/{supplierId}/history")
-    @PreAuthorize("hasRole('SUPPLIER')")
+    @PreAuthorize("hasAnyRole('SUPPLIER','ADMIN','FINANCE_AGENT')")
     @SecurityRequirement(name = "keycloakBearer")
     @Operation(summary = "Consulter l'historique des revenus fournisseur")
-    public List<TransactionHistoryResponseDTO> supplierHistory(@Parameter(description = "Identifiant numérique M5 du fournisseur") @PathVariable Long supplierId) {
+    public List<TransactionHistoryResponseDTO> supplierHistory(@Parameter(description = "Identifiant du fournisseur") @PathVariable String supplierId) {
         requireSupplierOwner(supplierId);
         return walletService.getSupplierHistory(supplierId);
     }
 
     @GetMapping("/platform/commissions")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN','FINANCE_AGENT')")
     @SecurityRequirement(name = "keycloakBearer")
     @Operation(summary = "Consulter le total des commissions plateforme")
     public PlatformCommissionResponseDTO platformCommissions() {
@@ -163,7 +169,7 @@ public class FinancialTransactionController {
     }
 
     @PostMapping("/refunds")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN','FINANCE_AGENT')")
     @SecurityRequirement(name = "keycloakBearer")
     @Operation(summary = "Rembourser une commande", description = "Applique les règles de remboursement et d'idempotence existantes.")
     @ApiResponses({
@@ -176,17 +182,37 @@ public class FinancialTransactionController {
         return ResponseEntity.status(HttpStatus.CREATED).body(refundService.refundOrder(request));
     }
 
-    private void requireMerchantOwner(Long merchantId) {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (!walletIdentityAccess.ownsMerchant(authentication, merchantId)) {
-            throw new AccessDeniedException("The authenticated Keycloak identity is not mapped to this merchant wallet");
-        }
+    @GetMapping("/platform/report")
+    @PreAuthorize("hasAnyRole('ADMIN','FINANCE_AGENT')")
+    @SecurityRequirement(name = "keycloakBearer")
+    @Operation(summary = "Rapport financier", description = "Ventes, commissions et profit net. Mois en cours par défaut.")
+    public FinancialReportDTO report(@RequestParam(required = false) LocalDate from,
+                                     @RequestParam(required = false) LocalDate to) {
+        LocalDate end = to == null ? LocalDate.now() : to;
+        return settlementService.report(from == null ? end.withDayOfMonth(1) : from, end);
     }
 
-    private void requireSupplierOwner(Long supplierId) {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (!walletIdentityAccess.ownsSupplier(authentication, supplierId)) {
-            throw new AccessDeniedException("The authenticated Keycloak identity is not mapped to this supplier wallet");
-        }
+    @GetMapping("/platform/commission-rules")
+    @PreAuthorize("hasAnyRole('ADMIN','FINANCE_AGENT')")
+    @SecurityRequirement(name = "keycloakBearer")
+    @Operation(summary = "Lister les règles de commission")
+    public List<CommissionRuleDTO> commissionRules() {
+        return commissionService.list();
+    }
+
+    @PostMapping("/platform/commission-rules")
+    @PreAuthorize("hasAnyRole('ADMIN','FINANCE_AGENT')")
+    @SecurityRequirement(name = "keycloakBearer")
+    @Operation(summary = "Ajouter une règle de commission", description = "S'applique aux livraisons à partir de validFrom.")
+    public ResponseEntity<CommissionRuleDTO> addCommissionRule(@Valid @RequestBody CommissionRuleDTO request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(commissionService.create(request));
+    }
+
+    private void requireMerchantOwner(String merchantId) {
+        walletAccess.requireMerchant(SecurityContextHolder.getContext().getAuthentication(), merchantId);
+    }
+
+    private void requireSupplierOwner(String supplierId) {
+        walletAccess.requireSupplier(SecurityContextHolder.getContext().getAuthentication(), supplierId);
     }
 }

@@ -14,19 +14,29 @@ import java.util.Optional;
 
 public interface PayoutRepository extends JpaRepository<Payout, Long> {
 
-    List<Payout> findByOwnerIdAndWalletType(Long ownerId, WalletType walletType);
+    List<Payout> findByOwnerIdAndWalletType(String ownerId, WalletType walletType);
 
     List<Payout> findByStatus(PayoutStatus status);
 
     List<Payout> findByOwnerIdAndWalletTypeAndStatus(
-            Long ownerId,
+            String ownerId,
             WalletType walletType,
             PayoutStatus status
     );
 
     Optional<Payout> findByIdempotencyKey(String idempotencyKey);
 
-    List<Payout> findByOwnerIdAndWalletTypeOrderByRequestedAtDesc(Long ownerId, WalletType walletType);
+    List<Payout> findByOwnerIdAndWalletTypeOrderByRequestedAtDesc(String ownerId, WalletType walletType);
+
+    @Query("""
+            select payout from Payout payout
+            where payout.walletType = :walletType
+              and (cast(:ownerId as string) is null or payout.ownerId = :ownerId)
+              and (:status is null or payout.status = :status)
+            order by payout.requestedAt desc
+            """)
+    List<Payout> search(@Param("walletType") WalletType walletType, @Param("ownerId") String ownerId,
+                        @Param("status") PayoutStatus status);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select payout from Payout payout where payout.id = :payoutId")

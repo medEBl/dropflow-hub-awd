@@ -14,9 +14,9 @@ public interface TransactionHistoryRepository extends JpaRepository<TransactionH
 
     List<TransactionHistory> findByOrderId(Long orderId);
 
-    List<TransactionHistory> findBySupplierId(Long supplierId);
+    List<TransactionHistory> findBySupplierId(String supplierId);
 
-    List<TransactionHistory> findByMerchantId(Long merchantId);
+    List<TransactionHistory> findByMerchantId(String merchantId);
 
     List<TransactionHistory> findByTransactionType(TransactionType transactionType);
 
@@ -40,7 +40,7 @@ public interface TransactionHistoryRepository extends JpaRepository<TransactionH
 
     boolean existsByOrderIdAndTransactionType(Long orderId, TransactionType transactionType);
 
-    List<TransactionHistory> findBySupplierIdOrderByCreatedAtDesc(Long supplierId);
+    List<TransactionHistory> findBySupplierIdOrderByCreatedAtDesc(String supplierId);
 
-    List<TransactionHistory> findByMerchantIdOrderByCreatedAtDesc(Long merchantId);
+    List<TransactionHistory> findByMerchantIdOrderByCreatedAtDesc(String merchantId);
 }

@@ -1,5 +1,8 @@
 package tn.esprit.autoloc.transactionservice.controller;
 
+import tn.esprit.autoloc.transactionservice.security.WalletAccess;
+import tn.esprit.autoloc.transactionservice.service.CommissionService;
+import tn.esprit.autoloc.transactionservice.service.DeliveredOrderService;
 import org.junit.jupiter.api.Test;
 import tn.esprit.autoloc.transactionservice.exception.UntrustedDeliverySourceException;
 import tn.esprit.autoloc.transactionservice.dto.SettlementRequestDTO;
@@ -30,10 +33,12 @@ class DeliverySettlementAuthorizationTest {
                         mock(RefundService.class),
                         mock(PlatformCommissionService.class),
                         trustedSource,
-                        mock(tn.esprit.autoloc.transactionservice.security.WalletIdentityAccess.class)
+                        new WalletAccess(),
+                        mock(CommissionService.class)
                 ).settle(null, null));
         assertThrows(UntrustedDeliverySourceException.class,
-                () -> new SettlementController(settlementService, trustedSource).processSettlement(null, null));
+                () -> new SettlementController(
+                        settlementService, trustedSource, mock(DeliveredOrderService.class), new WalletAccess()).processSettlement(null, null));
         assertThrows(UntrustedDeliverySourceException.class,
                 () -> new TransactionController(mock(TransactionService.class), trustedSource)
                         .processDeliveredOrder(null, null));
@@ -43,7 +48,8 @@ class DeliverySettlementAuthorizationTest {
     void settlementWithConfiguredTrustedTokenContinuesToSettlementService() {
         SettlementService settlementService = mock(SettlementService.class);
         SettlementController controller = new SettlementController(
-                settlementService, new TrustedDeliverySource("trusted-delivery-token"));
+                settlementService, new TrustedDeliverySource("trusted-delivery-token"),
+                mock(DeliveredOrderService.class), new WalletAccess());
 
         controller.processSettlement("trusted-delivery-token", new SettlementRequestDTO());
 

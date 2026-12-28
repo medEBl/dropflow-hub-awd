@@ -21,7 +21,7 @@ import java.time.LocalDateTime;
         name = "transactions",
         uniqueConstraints = @jakarta.persistence.UniqueConstraint(
                 name = "uk_transaction_order_wallet_type",
-                columnNames = {"order_id", "wallet_type", "transaction_type"}
+                columnNames = {"order_id", "owner_id", "wallet_type", "transaction_type"}
         ),
         indexes = {
                 @Index(name = "idx_transaction_order", columnList = "orderId"),
@@ -37,8 +37,8 @@ public class Transaction {
     @Column(nullable = false)
     private Long orderId;
 
-    @Column(nullable = false)
-    private Long ownerId;
+    @Column(nullable = false, length = 64)
+    private String ownerId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -77,11 +77,11 @@ public class Transaction {
         this.orderId = orderId;
     }
 
-    public Long getOwnerId() {
+    public String getOwnerId() {
         return ownerId;
     }
 
-    public void setOwnerId(Long ownerId) {
+    public void setOwnerId(String ownerId) {
         this.ownerId = ownerId;
     }
 

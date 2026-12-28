@@ -7,5 +7,5 @@ import java.util.List;
 
 public interface PayoutMovementRepository extends JpaRepository<PayoutMovement, Long> {
 
-    List<PayoutMovement> findByMerchantIdOrderByCreatedAtDesc(Long merchantId);
+    List<PayoutMovement> findByMerchantIdOrderByCreatedAtDesc(String merchantId);
 }

@@ -36,7 +36,7 @@ services:
   # ------------------------------------------------------------------ sécurité (Keycloak)
   keycloak:
     # Realm "dropflow" importé au 1er démarrage depuis Backend/keycloak/dropflow-realm.json :
-    # rôles ADMIN, MERCHANT, AGENT, LOGISTICS, SUPPORT, SUPPLIER, SERVICE ; client public dropflow-swagger ;
+    # rôles ADMIN, MERCHANT, AGENT, LOGISTICS, SUPPORT, SUPPLIER, FINANCE_AGENT, SERVICE ; client public dropflow-swagger ;
     # client m2-integration-service (client_credentials, rôle SERVICE) ; utilisateurs de test (mdp = login).
     # Console : http://localhost:8180/admin (admin / admin). Pas de volume : chaque recréation repart du fichier.
     image: quay.io/keycloak/keycloak:26.4
@@ -98,7 +98,10 @@ services:
       POSTGRES_USER: ${M5_DB_USER:-dropflow}
       POSTGRES_PASSWORD: ${M5_DB_PASSWORD:-dropflow}
     ports: ["5438:5432"]
-    volumes: [m5-db-data:/var/lib/postgresql/data]
+    volumes:
+      - m5-db-data:/var/lib/postgresql/data
+      # Schéma créé une seule fois, quand le volume est vide
+      - ./Backend/transaction-service/src/main/resources/db/manual/V0__create_empty_transaction_schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 5s
@@ -231,10 +234,10 @@ services:
   transaction-service:
     build: ./Backend/transaction-service
     profiles: [all]
-    ports: ["8084:8084"]
+    ports: ["8085:8085"]
     environment:
       <<: *spring-env
-      SERVER_PORT: 8084
+      SERVER_PORT: 8085
       SPRING_APPLICATION_NAME: transactions-service
       DATABASE_URL: jdbc:postgresql://m5-db:5432/dropflow_transactions
       DB_USERNAME: ${M5_DB_USER:-dropflow}
@@ -242,7 +245,9 @@ services:
       RABBITMQ_PORT: 5672
       RABBITMQ_VIRTUAL_HOST: /
       DROPFLOW_DELIVERY_API_TOKEN: ${DROPFLOW_DELIVERY_API_TOKEN:-}
-      M5_WALLET_ACCESS_ENABLED: ${M5_WALLET_ACCESS_ENABLED:-false}
+      # Jeton SERVICE de M5 pour lire la commande (M3) et le prix fournisseur (M1)
+      CLIENT_SECRET: ${M5_SERVICE_SECRET:-m5-transaction-service-secret}
+      KEYCLOAK_TOKEN_URI: http://keycloak:8080/realms/dropflow/protocol/openid-connect/token
       EUREKA_CLIENT_ENABLED: "true"
       EUREKA_REGISTER_WITH_EUREKA: "true"
       EUREKA_FETCH_REGISTRY: "true"
@@ -251,7 +256,9 @@ services:
     depends_on:
       m5-db: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
+      config-server: { condition: service_started }
       eureka-server: { condition: service_started }
+      keycloak: { condition: service_healthy }
 
   echanges-service:
     # M6 : demandes d'échange et inspections des retours (contrat : Documentation/contracts/m6.md).

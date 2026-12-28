@@ -5,8 +5,8 @@ import java.math.BigDecimal;
 public class DeliverySettlementRequest {
 
     private Long orderId;
-    private Long supplierId;
-    private Long merchantId;
+    private String supplierId;
+    private String merchantId;
 
     private BigDecimal sellingPrice;
     private BigDecimal supplierPrice;
@@ -22,19 +22,19 @@ public class DeliverySettlementRequest {
         this.orderId = orderId;
     }
 
-    public Long getSupplierId() {
+    public String getSupplierId() {
         return supplierId;
     }
 
-    public void setSupplierId(Long supplierId) {
+    public void setSupplierId(String supplierId) {
         this.supplierId = supplierId;
     }
 
-    public Long getMerchantId() {
+    public String getMerchantId() {
         return merchantId;
     }
 
-    public void setMerchantId(Long merchantId) {
+    public void setMerchantId(String merchantId) {
         this.merchantId = merchantId;
     }
 

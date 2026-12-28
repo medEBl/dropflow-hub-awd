@@ -10,7 +10,7 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
 
     List<Transaction> findByOrderId(Long orderId);
 
-    List<Transaction> findByOwnerIdAndWalletType(Long ownerId, WalletType walletType);
+    List<Transaction> findByOwnerIdAndWalletType(String ownerId, WalletType walletType);
 
     boolean existsByOrderId(Long orderId);
 }

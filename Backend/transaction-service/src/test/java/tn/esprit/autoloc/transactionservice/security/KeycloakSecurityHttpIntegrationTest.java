@@ -14,13 +14,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.MockMvcPrint;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.transaction.annotation.Transactional;
 import tn.esprit.autoloc.transactionservice.service.PlatformCommissionService;
 import tn.esprit.autoloc.transactionservice.service.RefundService;
 import tn.esprit.autoloc.transactionservice.service.SettlementService;
@@ -39,7 +37,6 @@ import java.time.Instant;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -51,8 +48,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = {
-        "dropflow.delivery.api-token=test-only-delivery-token",
-        "dropflow.m5.wallet-access-enabled=true"
+        "dropflow.delivery.api-token=test-only-delivery-token"
 })
 @AutoConfigureMockMvc(print = MockMvcPrint.NONE)
 @ActiveProfiles("test")
@@ -67,9 +63,6 @@ class KeycloakSecurityHttpIntegrationTest {
 
     @Autowired
     private MockMvc mvc;
-
-    @Autowired
-    private JdbcTemplate jdbcTemplate;
 
     @MockitoBean
     private WalletService walletService;
@@ -129,38 +122,20 @@ class KeycloakSecurityHttpIntegrationTest {
     }
 
     @Test
-    @Transactional
-    void persistedMerchantAndSupplierMappingsControlWalletAccess() throws Exception {
-        long merchantId = Math.abs(System.nanoTime());
-        long supplierId = merchantId + 1;
-        String merchantSub = "merchant-sub-" + UUID.randomUUID();
-        String supplierSub = "supplier-sub-" + UUID.randomUUID();
-        String keycloakMerchantId = "merchant-test-" + UUID.randomUUID();
-        String keycloakSupplierId = "supplier-test-" + UUID.randomUUID();
+    void keycloakClaimsControlWalletAccess() throws Exception {
+        String merchant = bearer(token(TEST_KEYS, "merchant-sub", "MERCHANT", "merchant_id", "mrc_007"));
+        String supplier = bearer(token(TEST_KEYS, "supplier-sub", "SUPPLIER", "supplier_id", "sup_001"));
 
-        insertMerchantWalletAndMapping(merchantId, merchantSub, keycloakMerchantId);
-        insertSupplierWalletAndMapping(supplierId, supplierSub, keycloakSupplierId);
-
-        mvc.perform(get("/api/transactions/merchant/{id}/wallet", merchantId)
-                        .header("Authorization", bearer(token(TEST_KEYS, merchantSub, "MERCHANT",
-                                "merchant_id", keycloakMerchantId))))
+        mvc.perform(get("/api/transactions/merchant/mrc_007/wallet").header("Authorization", merchant))
                 .andExpect(status().isOk());
-        verify(walletService).getMerchantWallet(merchantId);
-
-        mvc.perform(get("/api/transactions/merchant/{id}/wallet", merchantId + 10)
-                        .header("Authorization", bearer(token(TEST_KEYS, merchantSub, "MERCHANT",
-                                "merchant_id", keycloakMerchantId))))
+        verify(walletService).getMerchantWallet("mrc_007");
+        mvc.perform(get("/api/transactions/merchant/mrc_008/wallet").header("Authorization", merchant))
                 .andExpect(status().isForbidden());
 
-        mvc.perform(get("/api/transactions/supplier/{id}/wallet", supplierId)
-                        .header("Authorization", bearer(token(TEST_KEYS, supplierSub, "SUPPLIER",
-                                "supplier_id", keycloakSupplierId))))
+        mvc.perform(get("/api/transactions/supplier/sup_001/wallet").header("Authorization", supplier))
                 .andExpect(status().isOk());
-        verify(walletService).getSupplierWallet(supplierId);
-
-        mvc.perform(get("/api/transactions/supplier/{id}/wallet", supplierId + 10)
-                        .header("Authorization", bearer(token(TEST_KEYS, supplierSub, "SUPPLIER",
-                                "supplier_id", keycloakSupplierId))))
+        verify(walletService).getSupplierWallet("sup_001");
+        mvc.perform(get("/api/transactions/supplier/sup_002/wallet").header("Authorization", supplier))
                 .andExpect(status().isForbidden());
     }
 
@@ -217,32 +192,6 @@ class KeycloakSecurityHttpIntegrationTest {
 
         verify(settlementService, org.mockito.Mockito.times(2)).processSettlement(any());
         verify(transactionService).processDeliveredOrder(any());
-    }
-
-    private void insertMerchantWalletAndMapping(long id, String subject, String keycloakId) {
-        jdbcTemplate.update("""
-                insert into merchant_wallets
-                    (merchant_id, total_earnings, available_balance, created_at, updated_at)
-                values (?, 0.00, 0.00, current_timestamp, current_timestamp)
-                """, id);
-        jdbcTemplate.update("""
-                insert into merchant_wallet_identity_mappings
-                    (keycloak_subject, keycloak_merchant_id, merchant_id)
-                values (?, ?, ?)
-                """, subject, keycloakId, id);
-    }
-
-    private void insertSupplierWalletAndMapping(long id, String subject, String keycloakId) {
-        jdbcTemplate.update("""
-                insert into supplier_wallets
-                    (supplier_id, total_earnings, available_balance, created_at, updated_at)
-                values (?, 0.00, 0.00, current_timestamp, current_timestamp)
-                """, id);
-        jdbcTemplate.update("""
-                insert into supplier_wallet_identity_mappings
-                    (keycloak_subject, keycloak_supplier_id, supplier_id)
-                values (?, ?, ?)
-                """, subject, keycloakId, id);
     }
 
     private static String bearer(String token) {

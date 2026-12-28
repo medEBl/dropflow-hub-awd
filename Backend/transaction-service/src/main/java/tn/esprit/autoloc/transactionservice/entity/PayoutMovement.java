@@ -32,8 +32,8 @@ public class PayoutMovement {
     @Column(name = "payout_id", nullable = false)
     private Long payoutId;
 
-    @Column(name = "merchant_id", nullable = false)
-    private Long merchantId;
+    @Column(name = "merchant_id", nullable = false, length = 64)
+    private String merchantId;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "movement_type", nullable = false, length = 30)
@@ -53,7 +53,7 @@ public class PayoutMovement {
 
     public PayoutMovement(
             Long payoutId,
-            Long merchantId,
+            String merchantId,
             PayoutMovementType movementType,
             BigDecimal payoutAmount,
             BigDecimal balanceChange) {
@@ -79,7 +79,7 @@ public class PayoutMovement {
         return payoutId;
     }
 
-    public Long getMerchantId() {
+    public String getMerchantId() {
         return merchantId;
     }
 

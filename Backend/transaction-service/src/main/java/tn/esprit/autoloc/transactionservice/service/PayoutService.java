@@ -1,5 +1,6 @@
 package tn.esprit.autoloc.transactionservice.service;
 
+import tn.esprit.autoloc.transactionservice.entity.LedgerEntry;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tn.esprit.autoloc.transactionservice.dto.PayoutRequestDTO;
@@ -31,19 +32,22 @@ public class PayoutService {
     private final MerchantWalletRepository merchantWalletRepository;
     private final PayoutRepository payoutRepository;
     private final PayoutMovementRepository payoutMovementRepository;
+    private final LedgerService ledgerService;
 
     public PayoutService(
             MerchantWalletRepository merchantWalletRepository,
             PayoutRepository payoutRepository,
-            PayoutMovementRepository payoutMovementRepository) {
+            PayoutMovementRepository payoutMovementRepository,
+            LedgerService ledgerService) {
         this.merchantWalletRepository = merchantWalletRepository;
         this.payoutRepository = payoutRepository;
         this.payoutMovementRepository = payoutMovementRepository;
+        this.ledgerService = ledgerService;
     }
 
     @Transactional
-    public PayoutResponseDTO requestPayout(Long merchantId, PayoutRequestDTO request) {
-        if (merchantId == null || merchantId <= 0 || request == null
+    public PayoutResponseDTO requestPayout(String merchantId, PayoutRequestDTO request) {
+        if (merchantId == null || merchantId.isBlank() || request == null
                 || request.getAmount() == null || request.getIdempotencyKey() == null
                 || request.getIdempotencyKey().isBlank()) {
             throw new InvalidFinancialAmountException("Merchant, amount and idempotency key are required");
@@ -89,15 +93,29 @@ public class PayoutService {
     }
 
     @Transactional(readOnly = true)
-    public List<PayoutResponseDTO> getMerchantPayouts(Long merchantId) {
-        if (merchantId == null || merchantId <= 0) {
-            throw new InvalidFinancialAmountException("Merchant ID must be positive");
+    public List<PayoutResponseDTO> getMerchantPayouts(String merchantId) {
+        if (merchantId == null || merchantId.isBlank()) {
+            throw new InvalidFinancialAmountException("Merchant ID is required");
         }
         return payoutRepository.findByOwnerIdAndWalletTypeOrderByRequestedAtDesc(
                         merchantId, WalletType.MERCHANT)
                 .stream()
                 .map(this::toResponse)
                 .toList();
+    }
+
+    /** merchantId null = every merchant, status null = every status. */
+    @Transactional(readOnly = true)
+    public List<PayoutResponseDTO> list(String merchantId, PayoutStatus status) {
+        return payoutRepository.search(WalletType.MERCHANT, merchantId, status).stream().map(this::toResponse).toList();
+    }
+
+    @Transactional
+    public PayoutResponseDTO decide(Long payoutId, PayoutStatus decision, String note) {
+        PayoutStatusUpdateDTO update = new PayoutStatusUpdateDTO();
+        update.setStatus(decision);
+        update.setAdminNote(note);
+        return updatePayoutStatus(payoutId, update);
     }
 
     @Transactional
@@ -147,6 +165,17 @@ public class PayoutService {
                     payout.getAmount());
         }
 
+        String merchantAccount = LedgerService.merchant(payout.getOwnerId());
+        if (targetStatus == PayoutStatus.APPROVED) {
+            ledgerService.post(null, payoutId, List.of(
+                    LedgerEntry.debit(merchantAccount, payout.getAmount()),
+                    LedgerEntry.credit(LedgerService.BANK, payout.getAmount())));
+        } else if (currentStatus == PayoutStatus.APPROVED) {
+            ledgerService.post(null, payoutId, List.of(
+                    LedgerEntry.debit(LedgerService.BANK, payout.getAmount()),
+                    LedgerEntry.credit(merchantAccount, payout.getAmount())));
+        }
+
         payout.setStatus(targetStatus);
         payout.setAdminNote(request.getAdminNote());
         if (targetStatus == PayoutStatus.PAID
@@ -167,7 +196,7 @@ public class PayoutService {
         ));
     }
 
-    private PayoutResponseDTO existingResponse(Payout payout, Long merchantId, BigDecimal amount) {
+    private PayoutResponseDTO existingResponse(Payout payout, String merchantId, BigDecimal amount) {
         if (!payout.getOwnerId().equals(merchantId) || payout.getAmount().compareTo(amount) != 0) {
             throw new InvalidFinancialAmountException(
                     "Idempotency key has already been used for a different payout");
@@ -181,6 +210,9 @@ public class PayoutService {
         response.setMerchantId(payout.getOwnerId());
         response.setAmount(payout.getAmount());
         response.setStatus(payout.getStatus());
+        response.setPaymentMethod(payout.getPaymentMethod());
+        response.setPaymentDetails(payout.getPaymentDetails());
+        response.setNote(payout.getAdminNote());
         response.setIdempotencyKey(payout.getIdempotencyKey());
         response.setRequestedAt(payout.getRequestedAt());
         response.setProcessedAt(payout.getProcessedAt());

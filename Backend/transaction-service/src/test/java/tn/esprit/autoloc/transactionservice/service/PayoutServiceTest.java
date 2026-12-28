@@ -37,17 +37,17 @@ class PayoutServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new PayoutService(merchantWalletRepository, payoutRepository, payoutMovementRepository);
+        service = new PayoutService(merchantWalletRepository, payoutRepository, payoutMovementRepository, mock(LedgerService.class));
     }
 
     @Test
     void payoutDeductsAvailableBalance() {
         MerchantWallet wallet = wallet("500.00");
         when(payoutRepository.findByIdempotencyKey("request-1")).thenReturn(Optional.empty());
-        when(merchantWalletRepository.findByMerchantIdForUpdate(20L)).thenReturn(Optional.of(wallet));
+        when(merchantWalletRepository.findByMerchantIdForUpdate("mrc_20")).thenReturn(Optional.of(wallet));
         when(payoutRepository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
-        service.requestPayout(20L, payout("200.00", "request-1"));
+        service.requestPayout("mrc_20", payout("200.00", "request-1"));
 
         assertEquals(new BigDecimal("300.00"), wallet.getAvailableBalance());
         verify(payoutRepository).saveAndFlush(any());
@@ -61,29 +61,29 @@ class PayoutServiceTest {
     @Test
     void payoutAboveBalanceIsRejected() {
         when(payoutRepository.findByIdempotencyKey("request-1")).thenReturn(Optional.empty());
-        when(merchantWalletRepository.findByMerchantIdForUpdate(20L)).thenReturn(Optional.of(wallet("100.00")));
+        when(merchantWalletRepository.findByMerchantIdForUpdate("mrc_20")).thenReturn(Optional.of(wallet("100.00")));
 
         assertThrows(InsufficientBalanceException.class,
-                () -> service.requestPayout(20L, payout("200.00", "request-1")));
+                () -> service.requestPayout("mrc_20", payout("200.00", "request-1")));
         verify(payoutRepository, never()).saveAndFlush(any());
     }
 
     @Test
     void negativePayoutAmountIsRejected() {
         assertThrows(InvalidFinancialAmountException.class,
-                () -> service.requestPayout(20L, payout("-1.00", "request-1")));
+                () -> service.requestPayout("mrc_20", payout("-1.00", "request-1")));
         verifyNoInteractions(merchantWalletRepository, payoutRepository);
     }
 
     @Test
     void sameIdempotencyKeyDoesNotDeductTwice() {
         var existing = new tn.esprit.autoloc.transactionservice.entity.Payout();
-        existing.setOwnerId(20L);
+        existing.setOwnerId("mrc_20");
         existing.setAmount(new BigDecimal("200.00"));
         existing.setIdempotencyKey("request-1");
         when(payoutRepository.findByIdempotencyKey("request-1")).thenReturn(Optional.of(existing));
 
-        service.requestPayout(20L, payout("200.00", "request-1"));
+        service.requestPayout("mrc_20", payout("200.00", "request-1"));
 
         verifyNoInteractions(merchantWalletRepository);
         verify(payoutRepository, never()).saveAndFlush(any());
@@ -93,13 +93,13 @@ class PayoutServiceTest {
     @Test
     void rejectingRequestedPayoutRestoresReservedFundsOnce() {
         Payout payout = new Payout();
-        payout.setOwnerId(20L);
+        payout.setOwnerId("mrc_20");
         payout.setWalletType(tn.esprit.autoloc.transactionservice.enums.WalletType.MERCHANT);
         payout.setAmount(new BigDecimal("200.00"));
         payout.setStatus(PayoutStatus.REQUESTED);
         MerchantWallet wallet = wallet("300.00");
         when(payoutRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(payout));
-        when(merchantWalletRepository.findByMerchantIdForUpdate(20L)).thenReturn(Optional.of(wallet));
+        when(merchantWalletRepository.findByMerchantIdForUpdate("mrc_20")).thenReturn(Optional.of(wallet));
         when(payoutRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(merchantWalletRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -150,13 +150,13 @@ class PayoutServiceTest {
     @Test
     void cancellingRequestedPayoutRestoresReservationAndRecordsOneMovement() {
         Payout payout = new Payout();
-        payout.setOwnerId(20L);
+        payout.setOwnerId("mrc_20");
         payout.setWalletType(tn.esprit.autoloc.transactionservice.enums.WalletType.MERCHANT);
         payout.setAmount(new BigDecimal("200.00"));
         payout.setStatus(PayoutStatus.REQUESTED);
         MerchantWallet wallet = wallet("300.00");
         when(payoutRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(payout));
-        when(merchantWalletRepository.findByMerchantIdForUpdate(20L)).thenReturn(Optional.of(wallet));
+        when(merchantWalletRepository.findByMerchantIdForUpdate("mrc_20")).thenReturn(Optional.of(wallet));
         when(payoutRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(merchantWalletRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         PayoutStatusUpdateDTO update = new PayoutStatusUpdateDTO();
@@ -175,7 +175,7 @@ class PayoutServiceTest {
 
     private MerchantWallet wallet(String balance) {
         MerchantWallet wallet = new MerchantWallet();
-        wallet.setMerchantId(20L);
+        wallet.setMerchantId("mrc_20");
         wallet.setAvailableBalance(new BigDecimal(balance));
         return wallet;
     }

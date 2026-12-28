@@ -13,8 +13,8 @@ public class SupplierWallet {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true)
-    private Long supplierId;
+    @Column(nullable = false, unique = true, length = 64)
+    private String supplierId;
 
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal totalEarnings = BigDecimal.ZERO;
@@ -46,11 +46,11 @@ public class SupplierWallet {
         return id;
     }
 
-    public Long getSupplierId() {
+    public String getSupplierId() {
         return supplierId;
     }
 
-    public void setSupplierId(Long supplierId) {
+    public void setSupplierId(String supplierId) {
         this.supplierId = supplierId;
     }
 

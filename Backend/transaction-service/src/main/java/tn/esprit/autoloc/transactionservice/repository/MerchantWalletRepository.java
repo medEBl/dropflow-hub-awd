@@ -12,13 +12,13 @@ import java.util.Optional;
 
 public interface MerchantWalletRepository extends JpaRepository<MerchantWallet, Long> {
 
-    Optional<MerchantWallet> findByMerchantId(Long merchantId);
+    Optional<MerchantWallet> findByMerchantId(String merchantId);
 
-    boolean existsByMerchantId(Long merchantId);
+    boolean existsByMerchantId(String merchantId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select wallet from MerchantWallet wallet where wallet.merchantId = :merchantId")
-    Optional<MerchantWallet> findByMerchantIdForUpdate(@Param("merchantId") Long merchantId);
+    Optional<MerchantWallet> findByMerchantIdForUpdate(@Param("merchantId") String merchantId);
 
     @Modifying
     @Query(value = """
@@ -27,5 +27,5 @@ public interface MerchantWalletRepository extends JpaRepository<MerchantWallet, 
             values (:merchantId, 0, 0, current_timestamp, current_timestamp)
             on conflict (merchant_id) do nothing
             """, nativeQuery = true)
-    int createIfAbsent(@Param("merchantId") Long merchantId);
+    int createIfAbsent(@Param("merchantId") String merchantId);
 }

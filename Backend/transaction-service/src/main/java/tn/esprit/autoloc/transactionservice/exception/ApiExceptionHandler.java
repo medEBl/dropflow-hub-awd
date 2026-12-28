@@ -13,8 +13,13 @@ import java.time.LocalDateTime;
 @RestControllerAdvice
 public class ApiExceptionHandler {
 
-    @ExceptionHandler(WalletNotFoundException.class)
-    public ResponseEntity<ApiErrorResponse> handleWalletNotFound(WalletNotFoundException exception) {
+    @ExceptionHandler(DependencyUnavailableException.class)
+    public ResponseEntity<ApiErrorResponse> handleDependency(DependencyUnavailableException exception) {
+        return response(HttpStatus.SERVICE_UNAVAILABLE, exception.getMessage());
+    }
+
+    @ExceptionHandler({WalletNotFoundException.class, OrderNotFoundException.class})
+    public ResponseEntity<ApiErrorResponse> handleNotFound(RuntimeException exception) {
         return response(HttpStatus.NOT_FOUND, exception.getMessage());
     }
 
@@ -26,8 +31,8 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler({
             OrderAlreadySettledException.class,
+            OrderNotSettleableException.class,
             RefundAlreadyProcessedException.class,
-            InsufficientBalanceException.class,
             InvalidPayoutStatusTransitionException.class,
             DataIntegrityViolationException.class
     })
@@ -41,6 +46,7 @@ public class ApiExceptionHandler {
     @ExceptionHandler({
             InvalidFinancialAmountException.class,
             OrderNotDeliveredException.class,
+            InsufficientBalanceException.class,
             IllegalArgumentException.class,
             MethodArgumentNotValidException.class
     })

@@ -19,8 +19,8 @@ public class MerchantWallet {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true)
-    private Long merchantId;
+    @Column(nullable = false, unique = true, length = 64)
+    private String merchantId;
 
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal totalEarnings = BigDecimal.ZERO;
@@ -52,11 +52,11 @@ public class MerchantWallet {
         return id;
     }
 
-    public Long getMerchantId() {
+    public String getMerchantId() {
         return merchantId;
     }
 
-    public void setMerchantId(Long merchantId) {
+    public void setMerchantId(String merchantId) {
         this.merchantId = merchantId;
     }
 

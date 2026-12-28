@@ -31,8 +31,8 @@ public class Payout {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "owner_id", nullable = false)
-    private Long ownerId;
+    @Column(name = "owner_id", nullable = false, length = 64)
+    private String ownerId;
 
     @Column(name = "idempotency_key", unique = true, length = 100)
     private String idempotencyKey;
@@ -87,7 +87,7 @@ public class Payout {
         return id;
     }
 
-    public Long getOwnerId() {
+    public String getOwnerId() {
         return ownerId;
     }
 
@@ -99,7 +99,7 @@ public class Payout {
         this.idempotencyKey = idempotencyKey;
     }
 
-    public void setOwnerId(Long ownerId) {
+    public void setOwnerId(String ownerId) {
         this.ownerId = ownerId;
     }
 

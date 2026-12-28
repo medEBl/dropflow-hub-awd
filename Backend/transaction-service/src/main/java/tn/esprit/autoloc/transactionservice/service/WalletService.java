@@ -41,7 +41,7 @@ public class WalletService {
     }
 
     @Transactional(readOnly = true)
-    public WalletResponseDTO getSupplierWallet(Long supplierId) {
+    public WalletResponseDTO getSupplierWallet(String supplierId) {
         SupplierWallet wallet = supplierWalletRepository.findBySupplierId(supplierId)
                 .orElseThrow(() -> new WalletNotFoundException("Supplier wallet not found"));
         return new WalletResponseDTO(wallet.getSupplierId(), WalletType.SUPPLIER.name(),
@@ -49,15 +49,22 @@ public class WalletService {
     }
 
     @Transactional(readOnly = true)
-    public WalletResponseDTO getMerchantWallet(Long merchantId) {
+    public WalletResponseDTO getMerchantWallet(String merchantId) {
         MerchantWallet wallet = merchantWalletRepository.findByMerchantId(merchantId)
                 .orElseThrow(() -> new WalletNotFoundException("Merchant wallet not found"));
         return new WalletResponseDTO(wallet.getMerchantId(), WalletType.MERCHANT.name(),
                 wallet.getTotalEarnings(), wallet.getAvailableBalance());
     }
 
+    /** For the financial staff, who know the id but not always the kind of owner. */
     @Transactional(readOnly = true)
-    public List<TransactionHistoryResponseDTO> getSupplierHistory(Long supplierId) {
+    public WalletResponseDTO getWallet(String ownerId) {
+        return merchantWalletRepository.existsByMerchantId(ownerId)
+                ? getMerchantWallet(ownerId) : getSupplierWallet(ownerId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<TransactionHistoryResponseDTO> getSupplierHistory(String supplierId) {
         return transactionHistoryRepository.findBySupplierIdOrderByCreatedAtDesc(supplierId)
                 .stream()
                 .filter(transaction -> transaction.getTransactionType() == TransactionType.SUPPLIER_EARNING)
@@ -65,10 +72,14 @@ public class WalletService {
     }
 
     @Transactional(readOnly = true)
-    public List<TransactionHistoryResponseDTO> getMerchantHistory(Long merchantId) {
+    public List<TransactionHistoryResponseDTO> getMerchantHistory(String merchantId) {
         List<TransactionHistoryResponseDTO> history = new ArrayList<>(
                 transactionHistoryRepository.findByMerchantIdOrderByCreatedAtDesc(merchantId)
-                        .stream().map(this::fromHistory).toList());
+                        .stream()
+                        // The supplier and platform shares of the same order are not the merchant's money
+                        .filter(line -> line.getTransactionType() == TransactionType.MERCHANT_EARNING
+                                || line.getTransactionType() == TransactionType.REFUND)
+                        .map(this::fromHistory).toList());
         for (PayoutMovement movement : payoutMovementRepository.findByMerchantIdOrderByCreatedAtDesc(merchantId)) {
             history.add(fromPayoutMovement(movement));
         }

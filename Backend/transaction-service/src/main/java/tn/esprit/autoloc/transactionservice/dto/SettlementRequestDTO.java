@@ -1,5 +1,6 @@
 package tn.esprit.autoloc.transactionservice.dto;
 
+import jakarta.validation.constraints.Size;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
@@ -9,20 +10,20 @@ import jakarta.validation.constraints.Positive;
 
 import java.math.BigDecimal;
 
-@Schema(description = "Données d'une commande livrée à régler. Les identifiants sont numériques dans M5.")
+@Schema(description = "Données d'une commande livrée à régler. merchantId et supplierId sont les identifiants texte de l'équipe (mrc_007, sup_001).")
 public class SettlementRequestDTO {
 
     @NotNull
     @Positive
     private Long orderId;
 
-    @NotNull
-    @Positive
-    private Long supplierId;
+    @NotBlank
+    @Size(max = 64)
+    private String supplierId;
 
-    @NotNull
-    @Positive
-    private Long merchantId;
+    @NotBlank
+    @Size(max = 64)
+    private String merchantId;
 
     @NotNull
     @DecimalMin(value = "0.00", inclusive = false)
@@ -42,10 +43,10 @@ public class SettlementRequestDTO {
 
     public Long getOrderId() { return orderId; }
     public void setOrderId(Long orderId) { this.orderId = orderId; }
-    public Long getSupplierId() { return supplierId; }
-    public void setSupplierId(Long supplierId) { this.supplierId = supplierId; }
-    public Long getMerchantId() { return merchantId; }
-    public void setMerchantId(Long merchantId) { this.merchantId = merchantId; }
+    public String getSupplierId() { return supplierId; }
+    public void setSupplierId(String supplierId) { this.supplierId = supplierId; }
+    public String getMerchantId() { return merchantId; }
+    public void setMerchantId(String merchantId) { this.merchantId = merchantId; }
     public BigDecimal getSupplierPrice() { return supplierPrice; }
     public void setSupplierPrice(BigDecimal supplierPrice) { this.supplierPrice = supplierPrice; }
     public BigDecimal getSellingPrice() { return sellingPrice; }

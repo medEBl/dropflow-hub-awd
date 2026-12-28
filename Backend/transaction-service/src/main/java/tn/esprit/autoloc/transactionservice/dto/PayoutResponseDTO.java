@@ -10,10 +10,13 @@ import java.time.LocalDateTime;
 public class PayoutResponseDTO {
 
     private Long id;
-    private Long merchantId;
+    private String merchantId;
     private BigDecimal amount;
     private PayoutStatus status;
     private String idempotencyKey;
+    private String paymentMethod;
+    private String paymentDetails;
+    private String note;
     private LocalDateTime requestedAt;
     private LocalDateTime processedAt;
 
@@ -22,12 +25,18 @@ public class PayoutResponseDTO {
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
-    public Long getMerchantId() { return merchantId; }
-    public void setMerchantId(Long merchantId) { this.merchantId = merchantId; }
+    public String getMerchantId() { return merchantId; }
+    public void setMerchantId(String merchantId) { this.merchantId = merchantId; }
     public BigDecimal getAmount() { return amount; }
     public void setAmount(BigDecimal amount) { this.amount = amount; }
     public PayoutStatus getStatus() { return status; }
     public void setStatus(PayoutStatus status) { this.status = status; }
+    public String getPaymentMethod() { return paymentMethod; }
+    public void setPaymentMethod(String paymentMethod) { this.paymentMethod = paymentMethod; }
+    public String getPaymentDetails() { return paymentDetails; }
+    public void setPaymentDetails(String paymentDetails) { this.paymentDetails = paymentDetails; }
+    public String getNote() { return note; }
+    public void setNote(String note) { this.note = note; }
     public String getIdempotencyKey() { return idempotencyKey; }
     public void setIdempotencyKey(String idempotencyKey) { this.idempotencyKey = idempotencyKey; }
     public LocalDateTime getRequestedAt() { return requestedAt; }
