@@ -1,0 +1,29 @@
+{
+  "id": 7315,
+  "number": "7315",
+  "status": "processing",
+  "currency": "TND",
+  "total": "54.000",
+  "payment_method": "cod",
+  "billing": {
+    "first_name": "Sarra",
+    "last_name": "Trabelsi",
+    "email": "sarra.trabelsi@example.com",
+    "phone": "+21698765432",
+    "address_1": "Avenue Habib Bourguiba",
+    "city": "Sousse",
+    "postcode": "4000"
+  },
+  "shipping": {
+    "first_name": "Sarra",
+    "last_name": "Trabelsi",
+    "address_1": "Avenue Habib Bourguiba",
+    "city": "Sousse",
+    "postcode": "4000",
+    "phone": ""
+  },
+  "line_items": [
+    { "id": 11, "name": "T-shirt DropWear noir — M", "sku": "DW-TSHIRT-NOIR-M", "quantity": 1, "price": 29 },
+    { "id": 12, "name": "Casquette DropWear noire", "sku": "DW-CASQUETTE-NOIR", "quantity": 1, "price": 25 }
+  ]
+}

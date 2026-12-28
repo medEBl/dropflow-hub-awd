@@ -1,0 +1,12 @@
+{
+  "priority": 1,
+  "request": {
+    "method": "PUT",
+    "urlPath": "/api/products/prd_out/deduct"
+  },
+  "response": {
+    "status": 409,
+    "headers": { "Content-Type": "application/problem+json" },
+    "jsonBody": { "title": "Conflit", "status": 409, "detail": "Stock insuffisant", "code": "INSUFFICIENT_STOCK" }
+  }
+}

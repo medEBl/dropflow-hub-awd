@@ -1,5 +1,9 @@
 import { auth } from "@/auth";
 import { NextResponse } from "next/server";
+import { EXCHANGE_ROLES } from "@/lib/m6";
+import { PRODUCT_ROLES } from "@/lib/m1";
+import { CALL_CENTER_ROLES, ORDER_ROLES } from "@/lib/m3";
+import { can as canM7 } from "@/lib/m7";
 
 /** Démonstration locale sans Keycloak : AUTH_DISABLED=true laisse tout passer. Jamais activé par défaut. */
 const AUTH_DISABLED = process.env.AUTH_DISABLED === "true";
@@ -26,8 +30,8 @@ const authMiddleware = auth((req) => {
     return NextResponse.redirect(new URL("/dashboard", nextUrl));
   }
 
-  // 2. Relais M2 : réponse JSON 401 plutôt qu'une redirection HTML vers /login
-  if (!isLoggedIn && nextUrl.pathname.startsWith("/api/m2")) {
+  // 2. Relais M1 / M2 / M3 / M5 / M6 / M7 : réponse JSON 401 plutôt qu'une redirection HTML vers /login
+  if (!isLoggedIn && ["/api/m1", "/api/m2", "/api/m3", "/api/m5", "/api/m6", "/api/m7"].some((prefix) => nextUrl.pathname.startsWith(prefix))) {
     return NextResponse.json({ title: "Non authentifié", detail: "Session expirée : reconnectez-vous.", status: 401 }, { status: 401 });
   }
 
@@ -46,6 +50,28 @@ const authMiddleware = auth((req) => {
     // Espace M2 (intégrations boutiques)
     if (nextUrl.pathname.startsWith("/integrations") && !userRoles.some((role) => INTEGRATION_ROLES.includes(role))) {
       return NextResponse.redirect(new URL("/unauthorized?required=MERCHANT", nextUrl));
+    }
+    // Espace M1 (produits et stock)
+    if (nextUrl.pathname.startsWith("/products") && !userRoles.some((role) => PRODUCT_ROLES.includes(role))) {
+      return NextResponse.redirect(new URL("/unauthorized?required=SUPPLIER", nextUrl));
+    }
+    // Espace M3 (commandes et call center)
+    if (nextUrl.pathname.startsWith("/orders") && !userRoles.some((role) => ORDER_ROLES.includes(role))) {
+      return NextResponse.redirect(new URL("/unauthorized?required=AGENT", nextUrl));
+    }
+    if (nextUrl.pathname.startsWith("/call-center") && !userRoles.some((role) => CALL_CENTER_ROLES.includes(role))) {
+      return NextResponse.redirect(new URL("/unauthorized?required=AGENT", nextUrl));
+    }
+    // Espace M6 (échanges / SAV)
+    if (nextUrl.pathname.startsWith("/exchanges") && !userRoles.some((role) => EXCHANGE_ROLES.includes(role))) {
+      return NextResponse.redirect(new URL("/unauthorized?required=AGENT", nextUrl));
+    }
+    // Espace M7 (tickets de conseil, journal des événements)
+    if (nextUrl.pathname.startsWith("/support") && !canM7.tickets(userRoles)) {
+      return NextResponse.redirect(new URL("/unauthorized?required=SUPPORT", nextUrl));
+    }
+    if (nextUrl.pathname.startsWith("/events") && !canM7.events(userRoles)) {
+      return NextResponse.redirect(new URL("/unauthorized?required=ADMIN", nextUrl));
     }
   }
 

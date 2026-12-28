@@ -1,0 +1,43 @@
+spring:
+  application:
+    name: m1-product-service
+  config:
+    # Port, MongoDB, RabbitMQ, Keycloak et paramètres métier viennent du Config Server
+    # (Backend/config-server/src/main/resources/config/m1-product-service.yml + application.yml commun).
+    import: "${M1_CONFIG_IMPORT:configserver:${CONFIG_SERVER_URL:http://localhost:8888}}"
+  cloud:
+    config:
+      fail-fast: true
+      retry:
+        max-attempts: 20
+        initial-interval: 2000
+        multiplier: 1.2
+        max-interval: 5000
+  # Valeurs par défaut de sécurité de la publication fiable (le Config Server peut les surcharger) :
+  # sans « correlated », les accusés du broker (publisher confirms) ne seraient jamais reçus.
+  rabbitmq:
+    publisher-confirm-type: correlated
+    publisher-returns: true
+
+# Nom sous lequel M1 s'enregistre dans Eureka : celui que la route « m1-produits » de la Gateway de l'équipe attend
+# (lb://produits-service). Le nom Spring (m1-product-service) reste celui du fichier du Config Server.
+eureka:
+  instance:
+    appname: ${M1_EUREKA_APP_NAME:produits-service}
+    # la Gateway résout lb://<nom> par l'adresse VIP Eureka (par défaut = spring.application.name) : à aligner aussi
+    virtual-host-name: ${M1_EUREKA_APP_NAME:produits-service}
+    secure-virtual-host-name: ${M1_EUREKA_APP_NAME:produits-service}
+
+# Documentation OpenAPI / Swagger UI : http://localhost:8081/swagger-ui.html — spécification JSON : /v3/api-docs
+# En production, exposer le contrat uniquement si nécessaire : M1_API_DOCS_ENABLED=false retire les deux endpoints.
+springdoc:
+  api-docs:
+    enabled: ${M1_API_DOCS_ENABLED:true}
+  swagger-ui:
+    enabled: ${M1_API_DOCS_ENABLED:true}
+    persist-authorization: true      # le jeton saisi via « Authorize » survit au rechargement de la page
+    operations-sorter: method
+    tags-sorter: alpha
+    display-request-duration: true
+  paths-to-match: /api/**            # exclut /actuator du contrat
+  default-produces-media-type: application/json

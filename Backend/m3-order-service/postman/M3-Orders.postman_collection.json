@@ -1,0 +1,255 @@
+{
+  "info": {
+    "name": "M3 - Commandes & Call Center",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8083" },
+    { "key": "orderId", "value": "1" },
+    { "key": "keycloakTokenUrl", "value": "http://localhost:8180/realms/dropflow/protocol/openid-connect/token" },
+    { "key": "token", "value": "" },
+    { "key": "logisticToken", "value": "" },
+    { "key": "merchantToken", "value": "" }
+  ],
+  "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+  "item": [
+    {
+      "name": "0a. Token Keycloak agent1 (200)",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status 200', () => pm.response.to.have.status(200));",
+        "pm.collectionVariables.set('token', pm.response.json().access_token);"
+      ] } }],
+      "request": {
+        "auth": { "type": "noauth" },
+        "method": "POST",
+        "url": "{{keycloakTokenUrl}}",
+        "body": { "mode": "urlencoded", "urlencoded": [
+          { "key": "grant_type", "value": "password" },
+          { "key": "client_id", "value": "dropflow-swagger" },
+          { "key": "username", "value": "agent1" },
+          { "key": "password", "value": "agent1" }
+        ] }
+      }
+    },
+    {
+      "name": "0b. Token Keycloak logistic1 (200)",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status 200', () => pm.response.to.have.status(200));",
+        "pm.collectionVariables.set('logisticToken', pm.response.json().access_token);"
+      ] } }],
+      "request": {
+        "auth": { "type": "noauth" },
+        "method": "POST",
+        "url": "{{keycloakTokenUrl}}",
+        "body": { "mode": "urlencoded", "urlencoded": [
+          { "key": "grant_type", "value": "password" },
+          { "key": "client_id", "value": "dropflow-swagger" },
+          { "key": "username", "value": "logistic1" },
+          { "key": "password", "value": "logistic1" }
+        ] }
+      }
+    },
+    {
+      "name": "0c. Token Keycloak merchant1 (200)",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status 200', () => pm.response.to.have.status(200));",
+        "pm.collectionVariables.set('merchantToken', pm.response.json().access_token);"
+      ] } }],
+      "request": {
+        "auth": { "type": "noauth" },
+        "method": "POST",
+        "url": "{{keycloakTokenUrl}}",
+        "body": { "mode": "urlencoded", "urlencoded": [
+          { "key": "grant_type", "value": "password" },
+          { "key": "client_id", "value": "dropflow-swagger" },
+          { "key": "username", "value": "merchant1" },
+          { "key": "password", "value": "merchant1" }
+        ] }
+      }
+    },
+    {
+      "name": "1. Creer une commande (201)",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status 201', () => pm.response.to.have.status(201));",
+        "pm.test('Statut PENDING_CALL', () => pm.expect(pm.response.json().status).to.eql('PENDING_CALL'));",
+        "pm.collectionVariables.set('orderId', pm.response.json().id);"
+      ] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/orders",
+        "body": { "mode": "raw", "raw": "{\n  \"merchantId\": \"merch_42\",\n  \"customer\": {\n    \"fullName\": \"Sami B.\",\n    \"phone\": \"+21655112233\",\n    \"address\": \"14 Av. Habib Bourguiba\",\n    \"city\": \"Tunis\"\n  },\n  \"items\": [\n    { \"productId\": \"prd_901\", \"variantSku\": \"DW-TSHIRT-NOIR-M\", \"quantity\": 2, \"supplierPrice\": 65.00, \"sellingPrice\": 64.50 }\n  ]\n}" }
+      }
+    },
+    {
+      "name": "2. Creer une commande invalide (400)",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status 400', () => pm.response.to.have.status(400));"
+      ] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/orders",
+        "body": { "mode": "raw", "raw": "{ \"merchantId\": \"\", \"items\": [] }" }
+      }
+    },
+    {
+      "name": "3. Prendre la prochaine commande de la file (200 ou 204)",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status 200 ou 204', () => pm.expect([200, 204]).to.include(pm.response.code));"
+      ] } }],
+      "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/orders/queue?agentId=agt_call_07", "host": ["{{baseUrl}}"], "path": ["api", "orders", "queue"], "query": [{ "key": "agentId", "value": "agt_call_07" }] } }
+    },
+    {
+      "name": "4. Lister les commandes (200)",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status 200', () => pm.response.to.have.status(200));"
+      ] } }],
+      "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/orders?status=PENDING_CALL", "host": ["{{baseUrl}}"], "path": ["api", "orders"], "query": [{ "key": "status", "value": "PENDING_CALL" }] } }
+    },
+    {
+      "name": "5. Consulter une commande (200)",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status 200', () => pm.response.to.have.status(200));"
+      ] } }],
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/orders/{{orderId}}" }
+    },
+    {
+      "name": "6. Tracer un appel sans reponse (201)",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status 201', () => pm.response.to.have.status(201));"
+      ] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/orders/{{orderId}}/calls",
+        "body": { "mode": "raw", "raw": "{ \"agentId\": \"agt_call_07\", \"outcome\": \"NO_ANSWER\" }" }
+      }
+    },
+    {
+      "name": "7. Annuler (409 avant 3 appels, 200 apres)",
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/orders/{{orderId}}/cancel",
+        "body": { "mode": "raw", "raw": "{ \"agentId\": \"agt_call_07\", \"reason\": \"Client injoignable\" }" }
+      }
+    },
+    {
+      "name": "8. Historique des statuts (200)",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status 200', () => pm.response.to.have.status(200));"
+      ] } }],
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/orders/{{orderId}}/history" }
+    },
+    {
+      "name": "9. Commande introuvable (404)",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status 404', () => pm.response.to.have.status(404));"
+      ] } }],
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/orders/99999" }
+    },
+    {
+      "name": "10. Creer une commande a confirmer (201)",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status 201', () => pm.response.to.have.status(201));",
+        "pm.collectionVariables.set('confirmOrderId', pm.response.json().id);"
+      ] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/orders",
+        "body": { "mode": "raw", "raw": "{\n  \"merchantId\": \"merch_77\",\n  \"customer\": { \"fullName\": \"Amira Trabelsi\", \"phone\": \"+21698456123\", \"address\": \"Rue de Marseille, Sfax\", \"city\": \"Sfax\" },\n  \"items\": [ { \"productId\": \"prd_305\", \"variantSku\": \"DW-HOODIE-GRIS-L\", \"quantity\": 3, \"supplierPrice\": 40.00, \"sellingPrice\": 55.00 } ]\n}" }
+      }
+    },
+    {
+      "name": "11. Confirmer avec stock suffisant (200)",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status 200', () => pm.response.to.have.status(200));",
+        "pm.test('Statut CONFIRMED', () => pm.expect(pm.response.json().status).to.eql('CONFIRMED'));"
+      ] } }],
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/orders/{{confirmOrderId}}/confirm",
+        "body": { "mode": "raw", "raw": "{ \"agentId\": \"agt_sana_12\", \"verifiedAddress\": \"25 Avenue Hedi Chaker, Sfax\", \"notes\": \"Cliente disponible apres 17h\" }" }
+      }
+    },
+    {
+      "name": "12. Creer une commande stock insuffisant prd_out (201)",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status 201', () => pm.response.to.have.status(201));",
+        "pm.collectionVariables.set('outOfStockOrderId', pm.response.json().id);"
+      ] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/orders",
+        "body": { "mode": "raw", "raw": "{\n  \"merchantId\": \"merch_77\",\n  \"customer\": { \"fullName\": \"Karim Ben Salah\", \"phone\": \"+21622334455\", \"address\": \"Avenue de la Liberte, Sousse\", \"city\": \"Sousse\" },\n  \"items\": [ { \"productId\": \"prd_out\", \"variantSku\": \"DW-OUT-M\", \"quantity\": 1, \"supplierPrice\": 40.00, \"sellingPrice\": 55.00 } ]\n}" }
+      }
+    },
+    {
+      "name": "13. Confirmer avec stock insuffisant (409)",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status 409', () => pm.response.to.have.status(409));"
+      ] } }],
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/orders/{{outOfStockOrderId}}/confirm",
+        "body": { "mode": "raw", "raw": "{ \"agentId\": \"agt_sana_12\", \"verifiedAddress\": \"Sousse\", \"notes\": \"test stock\" }" }
+      }
+    },
+    {
+      "name": "14. Cloturer la commande confirmee (200)",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status 200', () => pm.response.to.have.status(200));",
+        "pm.test('Statut CLOSED', () => pm.expect(pm.response.json().status).to.eql('CLOSED'));"
+      ] } }],
+      "request": {
+        "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{logisticToken}}", "type": "string" }] },
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/orders/{{confirmOrderId}}/close",
+        "body": { "mode": "raw", "raw": "{ \"agentId\": \"agt_sana_12\" }" }
+      }
+    },
+    {
+      "name": "15. Cloturer une 2e fois (409)",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status 409', () => pm.response.to.have.status(409));"
+      ] } }],
+      "request": {
+        "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{logisticToken}}", "type": "string" }] },
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/orders/{{confirmOrderId}}/close",
+        "body": { "mode": "raw", "raw": "{ \"agentId\": \"agt_sana_12\" }" }
+      }
+    },
+    {
+      "name": "16. Sans token (401)",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status 401', () => pm.response.to.have.status(401));"
+      ] } }],
+      "request": {
+        "auth": { "type": "noauth" },
+        "method": "GET",
+        "url": "{{baseUrl}}/api/orders"
+      }
+    },
+    {
+      "name": "17. merchant1 confirme une commande (403)",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status 403', () => pm.response.to.have.status(403));"
+      ] } }],
+      "request": {
+        "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{merchantToken}}", "type": "string" }] },
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/orders/{{orderId}}/confirm",
+        "body": { "mode": "raw", "raw": "{ \"agentId\": \"merchant1\", \"verifiedAddress\": \"Tunis\" }" }
+      }
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+# M5 — transactions-service (DropFlow Hub): settlements, wallets, payouts. Contract: Documentation/contracts/m5.md
+# ${VAR:default}: defaults are for a local run. The service's own application.properties holds the same defaults,
+# so M5 still starts when this server is down.
+spring:
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/dropflow_transactions}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:}
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:dropflow}
+    password: ${RABBITMQ_PASSWORD:dropflow}
+
+dropflow:
+  finance:
+    # Rate applied to the margin until a rule is added with POST /api/transactions/platform/commission-rules
+    commission-rate: ${COMMISSION_RATE:0.10}
