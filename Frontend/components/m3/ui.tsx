@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { ChevronLeft, ChevronRight, Loader2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Loader2, LogIn, X } from "lucide-react";
 import { RollLabel } from "@/components/m2/motion";
-import { money, useEscape } from "@/components/m2/ui";
-import { STATUS_META, type OrderStatus } from "@/lib/m3";
+import { ErrorBanner, money, useEscape } from "@/components/m2/ui";
+import { SESSION_EXPIRED, STATUS_META, type OrderStatus } from "@/lib/m3";
 
 export function OrderStatusBadge({ status }: { status: OrderStatus }) {
   const meta = STATUS_META[status];
@@ -27,6 +27,27 @@ export function Field({ label, id, hint, children }: { label: string; id: string
       </label>
       {children}
       {hint && <span className="df-small">{hint}</span>}
+    </div>
+  );
+}
+
+/**
+ * Erreur de chargement. Session expirée : « Réessayer » ne peut pas marcher, on propose de se reconnecter
+ * (Keycloak, puis retour sur la même page). Autre erreur : le bandeau commun avec « Réessayer ».
+ */
+export function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  if (message !== SESSION_EXPIRED) return <ErrorBanner message={message} onRetry={onRetry} />;
+  const reconnect = () => {
+    const here = window.location.pathname + window.location.search;
+    window.location.assign(`/api/auth/reconnect?returnTo=${encodeURIComponent(here)}`);
+  };
+  return (
+    <div role="alert" className="df-card flex flex-wrap items-center justify-between gap-[1em] p-[1em_1.25em]">
+      <span className="df-p">{message}</span>
+      <button type="button" onClick={reconnect} className="df-btn is--primary is--small">
+        <LogIn className="df-btn__icon" />
+        <RollLabel>Se reconnecter</RollLabel>
+      </button>
     </div>
   );
 }
