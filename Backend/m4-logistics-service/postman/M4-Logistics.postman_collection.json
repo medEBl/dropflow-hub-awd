@@ -675,7 +675,12 @@
       ]
     }
   ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [ { "key": "token", "value": "{{token}}", "type": "string" } ]
+  },
   "variable": [
+    { "key": "token", "value": "" },
     {
       "key": "baseUrl",
       "value": "http://localhost:8084"

@@ -262,6 +262,7 @@ services:
       rabbitmq: { condition: service_healthy }
       config-server: { condition: service_started }
       eureka-server: { condition: service_started }
+      keycloak: { condition: service_healthy }
 
   transaction-service:
     build: ./Backend/transaction-service

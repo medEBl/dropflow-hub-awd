@@ -21,13 +21,14 @@ Responsable : Eya Frikha — **Service de logistique et d'exécution (M4)** : co
 | Eureka | `http://localhost:8761/eureka` | `EUREKA_URL` (même valeur par défaut) |
 | Config Server | 8888, profil native | `spring.config.import=optional:configserver:http://localhost:8888` |
 | RabbitMQ | 5672 / 15672 | `RABBITMQ_PORT` (5672 par défaut) |
+| Keycloak | realm `dropflow`, 8180 | `KEYCLOAK_ISSUER`, `KEYCLOAK_JWKS` (mêmes variables que M1, M2, M3 et M6) |
 | Stack | Java 17 · Spring Boot 3.5.x · Spring Cloud 2025.0.x | Java 17 · Boot 3.5.6 · Cloud 2025.0.0 |
 
 Aucune modification de la Gateway, d'Eureka ou du Config Server n'est nécessaire : la route M4 existe déjà.
 
 ## Lancer en local
 
-Ordre : RabbitMQ → `eureka-server` → `config-server` → `api-gateway` → M4.
+Ordre : RabbitMQ et Keycloak → `eureka-server` → `config-server` → `api-gateway` → M4.
 
 M4 avec PostgreSQL (profil par défaut, inscrit dans Eureka) :
 ```
@@ -42,7 +43,8 @@ mvnw.cmd spring-boot:run -Dspring-boot.run.profiles=demo -Dspring-boot.run.argum
 
 Vérifications :
 - http://localhost:8761 → `LOGISTIQUE-SERVICE` en **UP** (port 8084)
-- http://localhost:8080/api/logistics/parcels → 200 (réponse de M4 **via la Gateway**)
+- http://localhost:8080/api/logistics/parcels → 401 sans token, 200 avec le token de `logistic1` (réponse de M4
+  **via la Gateway** ; rôles : README §7)
 - juste après le démarrage, la Gateway peut répondre 503 (`No servers available for service: logistique-service`)
   pendant ~30 s, le temps de rafraîchir sa liste Eureka.
 

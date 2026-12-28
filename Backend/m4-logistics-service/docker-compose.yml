@@ -72,6 +72,9 @@ services:
       EUREKA_CLIENT_ENABLED: ${EUREKA_CLIENT_ENABLED:-false}
       EUREKA_URL: ${EUREKA_URL:-http://host.docker.internal:8761/eureka}
       CONFIG_SERVER_URL: ${CONFIG_SERVER_URL:-http://host.docker.internal:8888}
+      # Keycloak de l'équipe (port 8180 du PC). SECURITY_ENABLED=false dans .env : démo sans Keycloak
+      SECURITY_ENABLED: ${SECURITY_ENABLED:-true}
+      KEYCLOAK_JWKS: ${KEYCLOAK_JWKS:-http://host.docker.internal:8180/realms/dropflow/protocol/openid-connect/certs}
     ports:
       - "${M4_PORT:-8084}:8084"
     healthcheck:

@@ -33,7 +33,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Tests d'intégration sur H2 : RabbitTemplate est simulé (mock), les listeners sont appelés directement
  * avec un Channel simulé pour vérifier l'ACK manuel. Aucun PostgreSQL / RabbitMQ n'est nécessaire.
  */
-@SpringBootTest
+@SpringBootTest(properties = "dropflow.security.enabled=false") // sécurité : voir LogisticsApiSecurityTest
 @AutoConfigureMockMvc
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class LogisticsApiIntegrationTest {

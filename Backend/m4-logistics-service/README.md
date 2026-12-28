@@ -133,7 +133,7 @@ J'ai quand même codé la logique du M4, parce que :
 
 - elle **prouve que la conception tient** (les slides 33-36 deviennent du code qui passe des tests) ;
 - elle aide à répondre aux questions **I1 / I2 / I4** : chaque choix peut être montré dans le code ;
-- elle reste **limitée au périmètre du M4** : pas de sécurité Keycloak, pas de PDF, prévus plus tard (S8).
+- elle reste **limitée au périmètre du M4** : pas de PDF, prévu plus tard (la sécurité Keycloak a été ajoutée ensuite, voir §7).
 
 ### Étape 2 — Créer le projet avec la même stack que le reste de l'équipe
 
@@ -367,7 +367,21 @@ Exemple d'erreur (colis pas encore emballé) :
   "detail": "Cannot ship parcel 88: status is COLLECTED, expected PACKED" }
 ```
 
-Documentation interactive : **http://localhost:8084/swagger-ui.html**
+### Sécurité (Keycloak)
+
+Chaque requête porte un token du realm `dropflow` (`Authorization: Bearer …`), mêmes règles que M3 et M6.
+
+| Endpoint | Rôles |
+|---|---|
+| `GET /parcels`, `GET /parcels/{id}` | `LOGISTICS`, `ADMIN`, `AGENT`, `SUPPORT`, `FINANCE_AGENT`, `SERVICE`, `MERCHANT` (ses colis seulement, sinon 404) |
+| `GET /pickups`, `PUT /pickups/{id}/collect`, `POST /parcels/{id}/pack`, `GET /parcels/{id}/label`, `PUT /parcels/{id}/ship`, `/deliver`, `/fail` | `LOGISTICS`, `ADMIN` |
+| `/actuator/health`, `/actuator/info`, Swagger | sans token |
+
+- Pas de token, token expiré ou invalide : **401**. Token valide mais mauvais rôle : **403** (RFC 7807).
+- L'agent enregistré est celui du token (`preferred_username`) ; `logisticsAgentId` du corps est ignoré.
+- `SECURITY_ENABLED=false` désactive la sécurité (démo de M4 seul). C'est le défaut du profil `demo` uniquement.
+
+Documentation interactive : **http://localhost:8084/swagger-ui.html** (bouton **Authorize** : `logistic1`, client `dropflow-swagger`)
 
 ---
 
@@ -556,7 +570,7 @@ légère, même moteur. `rabbitmq:3-management` : la balise `-management` inclut
 | Eureka Server | jar Spring Boot de l'équipe dans `eclipse-temurin:17-jre` | infrastructure commune | non pour démarrer (désactivé en local) |
 | API Gateway | idem | infrastructure commune | non (route `/api/logistics/**` vers M4) |
 | Config Server | idem | infrastructure commune | non (import `optional`) |
-| Keycloak | `quay.io/keycloak/keycloak` | infrastructure commune (S8) | plus tard (JWT, rôle `LOGISTICS_AGENT`) |
+| Keycloak | `quay.io/keycloak/keycloak` | infrastructure commune (S8) | oui, sauf si `SECURITY_ENABLED=false` (rôle `LOGISTICS`) |
 | Base de Keycloak | `postgres:16-alpine` (instance séparée) | infrastructure commune | non |
 | RabbitMQ partagé | `rabbitmq:3-management` | infrastructure commune | oui : en global, une seule instance pour tous |
 | M1 à M7 | une image par microservice, chacun sa base | chaque membre | non (communication par événements) |
@@ -644,6 +658,6 @@ sont appelés directement avec un `Channel` simulé : ni PostgreSQL, ni RabbitMQ
 | S5 | Route Gateway `/api/logistics/**` ; vérifier l'enregistrement Eureka |
 | S6 | Pas d'appel synchrone prévu ; Resilience4j seulement si un appel est ajouté plus tard |
 | S7 | Tests de bout en bout avec M3, M5, M6 et M7 sur le vrai RabbitMQ ; consommateur M4 dans M7 (slide 46) ; gestion de `order.cancelled` (annuler un colis pas encore expédié) |
-| S8 | Sécurité Keycloak : `spring-boot-starter-oauth2-resource-server` + `@PreAuthorize("hasRole('LOGISTICS_AGENT')")` ; `logisticsAgentId` lu depuis le JWT au lieu du corps de la requête |
+| S8 | Fait : sécurité Keycloak (`SecurityConfig`), rôle `LOGISTICS`, agent lu dans le JWT |
 | S9 | Service M4 (jar + `eclipse-temurin:17-jre`, déjà dans `docker-compose.yml`) repris dans le `docker-compose` global |
 | Plus tard | Bordereau PDF (OpenPDF), pattern Outbox pour la publication, retry avec délai avant la DLQ |

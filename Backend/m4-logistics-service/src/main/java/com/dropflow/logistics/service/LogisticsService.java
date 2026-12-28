@@ -15,6 +15,7 @@ import com.dropflow.logistics.producer.LogisticsEventProducer;
 import com.dropflow.logistics.repository.CarrierRepository;
 import com.dropflow.logistics.repository.PickupRequestRepository;
 import com.dropflow.logistics.repository.ShipmentRepository;
+import com.dropflow.logistics.security.CurrentUser;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -39,13 +40,16 @@ public class LogisticsService {
     private final PickupRequestRepository pickupRepository;
     private final CarrierRepository carrierRepository;
     private final LogisticsEventProducer publisher;
+    private final CurrentUser currentUser;
 
     public LogisticsService(ShipmentRepository shipmentRepository, PickupRequestRepository pickupRepository,
-                            CarrierRepository carrierRepository, LogisticsEventProducer publisher) {
+                            CarrierRepository carrierRepository, LogisticsEventProducer publisher,
+                            CurrentUser currentUser) {
         this.shipmentRepository = shipmentRepository;
         this.pickupRepository = pickupRepository;
         this.carrierRepository = carrierRepository;
         this.publisher = publisher;
+        this.currentUser = currentUser;
     }
 
     // ================================================================ événements entrants (asynchrone)
@@ -111,7 +115,7 @@ public class LogisticsService {
         PickupRequest pickup = pickupRepository.findById(pickupId)
                 .orElseThrow(() -> new ResourceNotFoundException("Pickup", pickupId));
         Shipment shipment = pickup.getShipment();
-        String agentId = request != null ? request.logisticsAgentId() : null;
+        String agentId = currentUser.actor(request != null ? request.logisticsAgentId() : null);
         String notes = request != null ? request.notes() : null;
 
         if (request == null || request.isProductAvailable()) {
@@ -127,14 +131,20 @@ public class LogisticsService {
 
     // ================================================================ colis
 
+    /** Un marchand ne voit que ses colis (merchant_id du token) ; le personnel les voit tous. */
     @Transactional(readOnly = true)
     public List<ShipmentResponse> listParcels(ShipmentStatus status) {
-        return shipmentRepository.search(status).stream().map(LogisticsMapper::toResponse).toList();
+        return shipmentRepository.search(status, currentUser.merchantScope()).stream().map(LogisticsMapper::toResponse).toList();
     }
 
     @Transactional(readOnly = true)
     public ShipmentResponse getParcel(Long id) {
-        return LogisticsMapper.toResponse(getShipment(id));
+        Shipment shipment = getShipment(id);
+        String merchantId = currentUser.merchantScope();
+        if (merchantId != null && !merchantId.equals(shipment.getMerchantId())) {
+            throw new ResourceNotFoundException("Parcel", id); // 404 : ne pas révéler le colis d'un autre marchand
+        }
+        return LogisticsMapper.toResponse(shipment);
     }
 
     /** Contrôle qualité + emballage + bordereau (trackingNumber unique). */
@@ -145,7 +155,7 @@ public class LogisticsService {
         Package details = new Package(request.packageWeightGrams(), request.dimensions(),
                 "/api/logistics/parcels/" + id + "/label");
         QualityCheck check = new QualityCheck(CheckResult.PASSED, request.qualityNotes(),
-                request.logisticsAgentId(), Instant.now());
+                currentUser.actor(request.logisticsAgentId()), Instant.now());
 
         shipment.pack(carrier, details, check, newTrackingNumber());
         shipmentRepository.flush(); // la contrainte UNIQUE sur trackingNumber est vérifiée ici

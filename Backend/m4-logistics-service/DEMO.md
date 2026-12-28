@@ -58,7 +58,7 @@ Start-Service RabbitMQ
 ### A.2 Lancer les tests (IntelliJ)
 
 Panneau **Maven** (à droite) → `m4-logistics-service` → **Lifecycle** → double-clic sur **test**.
-Attendu : `Tests run: 8, Failures: 0, Errors: 0` puis `BUILD SUCCESS`.
+Attendu : `Tests run: 29, Failures: 0, Errors: 0` puis `BUILD SUCCESS`.
 
 > La ligne `ERROR … Event rejected to dead-letter queue` pendant les tests est **normale** : un test
 > envoie volontairement un message invalide.
@@ -295,7 +295,8 @@ netstat -ano | Select-String ":5672 |:15672 |:8084 |:5432 " | Select-String LIST
 Attendu : aucune ligne.
 
 **B.5 Identifiants, puis démarrer et vérifier** : une seule fois, créer le `.env` (jamais commité) et y remplacer
-les deux `change-me-strong-password` par de vrais mots de passe. Sans `POSTGRES_PASSWORD`, `docker compose` refuse
+les deux `change-me-strong-password` par de vrais mots de passe. Pour cette démo sans Keycloak, y mettre aussi
+`SECURITY_ENABLED=false` (sinon l'API répond 401 sans token). Sans `POSTGRES_PASSWORD`, `docker compose` refuse
 de démarrer. Ne pas lancer PostgreSQL avec le bouton **Run** de Docker Desktop (onglet Images) : ce bouton crée un
 conteneur SANS variables, d'où l'erreur `Database is uninitialized and superuser password is not specified`.
 ```powershell
