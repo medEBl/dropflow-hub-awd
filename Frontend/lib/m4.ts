@@ -45,6 +45,15 @@ export interface Pickup {
   notes: string | null;
 }
 
+/** Client à livrer, lu par la logistique dans la commande. */
+export interface Recipient {
+  orderId: number;
+  fullName: string | null;
+  phone: string | null;
+  address: string | null;
+  city: string | null;
+}
+
 export interface PackParcel {
   carrierName: string;
   packageWeightGrams: number;
@@ -116,6 +125,8 @@ const AGENT = "web";
 export const logistics = {
   parcels: () => json<Parcel[]>("logistics/parcels"),
   parcel: (id: number | string) => json<Parcel>(`logistics/parcels/${id}`),
+  recipient: (id: number) => json<Recipient>(`logistics/parcels/${id}/recipient`),
+  carriers: () => json<{ id: number; name: string }[]>("logistics/carriers"),
   /** Bordereau d'expédition, en texte. */
   label: (id: number) => requestText("m4", `logistics/parcels/${id}/label`),
   pickups: (status: Pickup["status"] = "TO_COLLECT") => json<Pickup[]>(`logistics/pickups?status=${status}`),
