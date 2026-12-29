@@ -1,12 +1,20 @@
 package com.esprit.microservice.order.config;
 
+import com.esprit.microservice.order.exception.ErrorResponse;
+import io.swagger.v3.core.converter.ModelConverters;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
+import io.swagger.v3.oas.models.media.Content;
+import io.swagger.v3.oas.models.media.MediaType;
+import io.swagger.v3.oas.models.media.Schema;
+import io.swagger.v3.oas.models.responses.ApiResponse;
 import io.swagger.v3.oas.models.security.OAuthFlow;
 import io.swagger.v3.oas.models.security.OAuthFlows;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
+import io.swagger.v3.oas.models.servers.Server;
+import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -25,6 +33,8 @@ public class OpenApiConfig {
                                 + "Authorize et se connecter avec un utilisateur Keycloak du realm dropflow "
                                 + "(agent1 / agent1, logistic1 / logistic1, merchant1 / merchant1...), "
                                 + "ou coller un access token."))
+                // adresse relative : "Execute" appelle la Gateway si la page est ouverte sur 8080, M3 si elle l'est sur 8083
+                .addServersItem(new Server().url("/").description("Adresse de cette page (Gateway ou M3)"))
                 .components(new Components()
                         .addSecuritySchemes("keycloak", new SecurityScheme()
                                 .type(SecurityScheme.Type.OAUTH2)
@@ -35,5 +45,26 @@ public class OpenApiConfig {
                 // l'un OU l'autre suffit
                 .addSecurityItem(new SecurityRequirement().addList("keycloak"))
                 .addSecurityItem(new SecurityRequirement().addList("bearer"));
+    }
+
+    // Toutes les operations peuvent repondre 401 ou 403, et toutes les erreurs ont le meme corps (ErrorResponse) :
+    // on l'ajoute ici une seule fois au lieu de le repeter sur chaque methode du controleur
+    @Bean
+    public OpenApiCustomizer errorResponses() {
+        return api -> {
+            ModelConverters.getInstance().read(ErrorResponse.class).forEach(api.getComponents()::addSchemas);
+            Content errorBody = new Content().addMediaType("application/json",
+                    new MediaType().schema(new Schema<>().$ref("#/components/schemas/ErrorResponse")));
+            api.getPaths().values().forEach(path -> path.readOperations().forEach(operation -> {
+                operation.getResponses()
+                        .addApiResponse("401", new ApiResponse().description("Jeton absent, invalide ou expire"))
+                        .addApiResponse("403", new ApiResponse().description("Role non autorise pour cette operation"));
+                operation.getResponses().forEach((code, response) -> {
+                    if (code.startsWith("4") || code.startsWith("5")) {
+                        response.setContent(errorBody);
+                    }
+                });
+            }));
+        };
     }
 }
