@@ -1,0 +1,130 @@
+# Toute l'équipe : tester chaque service, démarrer le projet complet, puis publier les images qui viennent d'être testées.
+# M1 et M4 ont aussi leur propre workflow (m1-ci.yml, m4-ci.yml), qui lance leurs tests.
+# Guide : .github/CI-CD.md
+name: DropFlow CI/CD
+
+on:
+  push:
+    branches: [develop, main]
+    paths: ['Backend/**', 'Frontend/**', 'docker-compose.yml', '.github/**']
+  pull_request:
+    branches: [develop, main]
+    paths: ['Backend/**', 'Frontend/**', 'docker-compose.yml', '.github/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Un nouveau push remplace la vérification du précédent sur la même branche
+concurrency:
+  group: dropflow-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # 1a. Les tests de chaque service, tous en même temps
+  tests:
+    name: Tests ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false          # un service en échec n'empêche pas de voir le résultat des autres
+      matrix:
+        service:
+          - eureka-server
+          - config-server
+          - api-gateway
+          - m2-integration-service
+          - m3-order-service
+          - transaction-service
+          - echanges-service
+          - m7-support-service
+    defaults:
+      run:
+        working-directory: Backend/${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          cache-dependency-path: Backend/${{ matrix.service }}/pom.xml
+
+      # Les tests de M5 utilisent un vrai PostgreSQL ; M6 et M7 démarrent eux-mêmes RabbitMQ et MongoDB (Testcontainers)
+      - name: Base de test de M5
+        if: matrix.service == 'transaction-service'
+        run: |
+          docker run -d --name m5-test -p 5432:5432 -e POSTGRES_DB=test -e POSTGRES_USER=test -e POSTGRES_PASSWORD=test postgres:16-alpine
+          timeout 60 sh -c 'until docker exec m5-test pg_isready -h 127.0.0.1 -U test -d test; do sleep 1; done'
+          docker exec -i m5-test psql -q -v ON_ERROR_STOP=1 -U test -d test < src/main/resources/db/manual/V0__create_empty_transaction_schema.sql
+
+      - name: Tests
+        env:
+          M5_TEST_DATABASE_URL: jdbc:postgresql://localhost:5432/test
+          M5_TEST_DB_USERNAME: test
+          M5_TEST_DB_PASSWORD: test
+        run: mvn -B -ntp verify
+
+      - name: Garder le détail des tests en échec
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: tests-${{ matrix.service }}
+          path: Backend/${{ matrix.service }}/target/surefire-reports
+          retention-days: 7
+
+  # 1b. Le site
+  site:
+    name: Site
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: Frontend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: Frontend/package-lock.json
+      - run: npm ci
+      - name: Types
+        run: npx tsc --noEmit
+      - name: Tests
+        run: npm test
+      - name: Construction du site
+        env:
+          AUTH_SECRET: only-for-this-build
+        run: npm run build
+
+  # 2. Le projet complet : 7 microservices, Gateway, Eureka, Config Server, Keycloak, RabbitMQ, 7 bases, Prometheus, Grafana
+  projet-complet:
+    name: Projet complet
+    needs: [tests, site]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write           # publier les images
+    steps:
+      - uses: actions/checkout@v5
+      - name: Construire les images
+        run: docker compose build
+      - name: Démarrer et attendre que tout réponde
+        run: docker compose --profile monitoring up -d --wait --wait-timeout 600
+      - name: Vérifier la Gateway, les connexions, les droits et la supervision
+        run: bash .github/scripts/smoke-test.sh
+      - name: Journaux des services en cas d'échec
+        if: failure()
+        run: |
+          docker compose --profile monitoring ps -a
+          docker compose --profile monitoring logs --tail 60
+
+      # 3. Livraison : les images qui viennent de passer la vérification, jamais depuis une pull request
+      - name: Publier les images (ghcr.io)
+        if: github.event_name != 'pull_request' && (github.ref_name == 'develop' || github.ref_name == 'main')
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+        run: bash .github/scripts/publish-images.sh

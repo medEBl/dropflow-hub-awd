@@ -1,5 +1,7 @@
 # DropFlow Hub
 
+[![DropFlow CI/CD](https://github.com/medEBl/dropflow-hub-awd/actions/workflows/ci-cd.yml/badge.svg?branch=develop)](https://github.com/medEBl/dropflow-hub-awd/actions/workflows/ci-cd.yml)
+
 Dropshipping platform, confirmation call center & automated logistics fulfillment.
 Mini-project AWD, ESPRIT, 2026-2027.
 
@@ -38,6 +40,8 @@ docker compose --profile monitoring up -d
 ```
 
 Every call goes through the Gateway (http://localhost:8080) with a Keycloak token.
+
+Every push is tested, started as a whole and published by GitHub Actions: [guide](.github/CI-CD.md).
 
 API documentation of the 7 microservices on one page: http://localhost:8080/swagger-ui.html (choose the service at the top right,
 then **Authorize** with a test account).
