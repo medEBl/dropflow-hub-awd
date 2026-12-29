@@ -33,11 +33,12 @@ class PayoutServiceTest {
     @Mock private MerchantWalletRepository merchantWalletRepository;
     @Mock private PayoutRepository payoutRepository;
     @Mock private PayoutMovementRepository payoutMovementRepository;
+    @Mock private LedgerService ledgerService;
     private PayoutService service;
 
     @BeforeEach
     void setUp() {
-        service = new PayoutService(merchantWalletRepository, payoutRepository, payoutMovementRepository, mock(LedgerService.class));
+        service = new PayoutService(merchantWalletRepository, payoutRepository, payoutMovementRepository, ledgerService);
     }
 
     @Test
@@ -106,7 +107,8 @@ class PayoutServiceTest {
         PayoutStatusUpdateDTO update = new PayoutStatusUpdateDTO();
         update.setStatus(PayoutStatus.REJECTED);
         service.updatePayoutStatus(1L, update);
-        service.updatePayoutStatus(1L, update);
+        assertThrows(InvalidPayoutStatusTransitionException.class,
+                () -> service.updatePayoutStatus(1L, update));
 
         assertEquals(new BigDecimal("500.00"), wallet.getAvailableBalance());
         assertEquals(PayoutStatus.REJECTED, payout.getStatus());
@@ -116,6 +118,25 @@ class PayoutServiceTest {
         verify(payoutMovementRepository).save(movement.capture());
         assertEquals(PayoutMovementType.REJECTED, movement.getValue().getMovementType());
         assertEquals(new BigDecimal("200.00"), movement.getValue().getBalanceChange());
+    }
+
+    @Test
+    void approvingTwiceIsRefusedAndPostsTheLedgerOnce() {
+        Payout payout = new Payout();
+        payout.setOwnerId("mrc_20");
+        payout.setAmount(new BigDecimal("200.00"));
+        payout.setStatus(PayoutStatus.REQUESTED);
+        when(payoutRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(payout));
+        when(payoutRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.decide(1L, PayoutStatus.APPROVED, "ok");
+        assertThrows(InvalidPayoutStatusTransitionException.class,
+                () -> service.decide(1L, PayoutStatus.APPROVED, "again"));
+
+        assertEquals(PayoutStatus.APPROVED, payout.getStatus());
+        assertEquals("ok", payout.getAdminNote());
+        verify(ledgerService, times(1)).post(any(), any(), any());
+        verify(payoutRepository, times(1)).save(payout);
     }
 
     @Test
@@ -163,7 +184,8 @@ class PayoutServiceTest {
         update.setStatus(PayoutStatus.CANCELLED);
 
         service.updatePayoutStatus(1L, update);
-        service.updatePayoutStatus(1L, update);
+        assertThrows(InvalidPayoutStatusTransitionException.class,
+                () -> service.updatePayoutStatus(1L, update));
 
         assertEquals(new BigDecimal("500.00"), wallet.getAvailableBalance());
         org.mockito.ArgumentCaptor<PayoutMovement> movement =

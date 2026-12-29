@@ -19,6 +19,7 @@ import tn.esprit.autoloc.transactionservice.entity.LedgerEntry;
 import tn.esprit.autoloc.transactionservice.enums.CommissionRuleType;
 import tn.esprit.autoloc.transactionservice.enums.PayoutStatus;
 import tn.esprit.autoloc.transactionservice.exception.InsufficientBalanceException;
+import tn.esprit.autoloc.transactionservice.exception.InvalidPayoutStatusTransitionException;
 import tn.esprit.autoloc.transactionservice.repository.LedgerEntryRepository;
 import tn.esprit.autoloc.transactionservice.entity.OrderSettlement;
 import tn.esprit.autoloc.transactionservice.entity.Transaction;
@@ -125,6 +126,8 @@ class SettlementRollbackIntegrationTest {
         long payoutId = payoutService.requestPayout(merchantId, request).getId();
         assertEquals(new BigDecimal("7.60"), balance(merchantId));
         payoutService.decide(payoutId, PayoutStatus.APPROVED, null);
+        assertThrows(InvalidPayoutStatusTransitionException.class,
+                () -> payoutService.decide(payoutId, PayoutStatus.APPROVED, null));
         assertEquals(1, payoutService.list(merchantId, PayoutStatus.APPROVED).size());
         assertEquals(0, payoutService.list(merchantId, PayoutStatus.REQUESTED).size());
         assertTrue(payoutService.list(null, null).size() >= 1);
