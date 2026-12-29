@@ -54,8 +54,8 @@ class OpenApiDocumentationTest {
                 .andExpect(jsonPath(CONFIRM + "['401']").exists())
                 .andExpect(jsonPath(CONFIRM + "['403']").exists())
                 .andExpect(jsonPath(CONFIRM + "['503']").exists())
-                .andExpect(jsonPath(CONFIRM + "['409'].content['application/json'].schema['$ref']")
-                        .value("#/components/schemas/ErrorResponse"))
-                .andExpect(jsonPath("$.components.schemas.ErrorResponse.properties.message").exists());
+                .andExpect(jsonPath(CONFIRM + "['409'].content['application/problem+json'].schema['$ref']")
+                        .value("#/components/schemas/ProblemDetail"))
+                .andExpect(jsonPath("$.components.schemas.ProblemDetail.properties.detail").exists());
     }
 }

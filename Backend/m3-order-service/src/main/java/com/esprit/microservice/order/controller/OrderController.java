@@ -7,6 +7,7 @@ import com.esprit.microservice.order.dto.ConfirmRequest;
 import com.esprit.microservice.order.dto.HistoryResponse;
 import com.esprit.microservice.order.dto.OrderRequest;
 import com.esprit.microservice.order.dto.OrderResponse;
+import com.esprit.microservice.order.dto.UpdateOrderRequest;
 import com.esprit.microservice.order.enums.OrderStatus;
 import com.esprit.microservice.order.security.CurrentUser;
 import com.esprit.microservice.order.service.OrderService;
@@ -82,6 +83,17 @@ public class OrderController {
     @GetMapping("/{id}")
     public OrderResponse getById(@PathVariable Long id) {
         return orderService.getById(id, currentUser.merchantScope());
+    }
+
+    @Operation(summary = "Modifier le client ou les articles, avant la confirmation",
+            description = "Roles : MERCHANT (ses commandes), AGENT, ADMIN. Le total est recalcule.")
+    @ApiResponse(responseCode = "200", description = "Commande modifiee", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "Champ manquant ou invalide")
+    @ApiResponse(responseCode = "404", description = "Commande introuvable, ou commande d'un autre marchand")
+    @ApiResponse(responseCode = "409", description = "Commande deja confirmee, annulee ou cloturee")
+    @PutMapping("/{id}")
+    public OrderResponse update(@PathVariable Long id, @Valid @RequestBody UpdateOrderRequest request) {
+        return orderService.update(id, request, currentUser.merchantScope());
     }
 
     @Operation(summary = "Historique des statuts d'une commande",
