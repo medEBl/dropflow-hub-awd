@@ -37,7 +37,7 @@ public class SecurityConfig {
     // Accessibles sans token : Swagger, sante et infos du service
     private static final String[] PUBLIC = {
             "/actuator/health/**", "/actuator/info", "/error",
-            "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html"
+            "/api/orders/v3/api-docs/**", "/api/orders/swagger-ui/**", "/api/orders/swagger-ui.html"
     };
 
     @Bean
