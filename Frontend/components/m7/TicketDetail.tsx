@@ -1,154 +1,154 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
-import { ArrowLeft, Loader2, Lock, Send } from "lucide-react";
-import { RollLabel, useEnter } from "@/components/m2/motion";
-import { dateTime, ErrorBanner, money, Skeleton, Toast, type ToastMsg } from "@/components/m2/ui";
-import { Field } from "@/components/m6/CreateExchangeDialog";
-import { can, M7Error, PLATFORM_LABEL, tickets, type Ticket } from "@/lib/m7";
+import { useEffect, useRef, useState } from "react";
+import { Lock, Send } from "lucide-react";
+import { useLoad, useSubmit } from "@/components/ui/hooks";
+import { ConfirmDialog, dateTime, ErrorBanner, Live, PageHeader, Skeleton, SubmitButton, timeAgo, tnd, Toast, type ToastMsg } from "@/components/ui/kit";
+import { useEnter } from "@/components/ui/motion";
+import { PersonName, UserName } from "@/components/ui/people";
+import { ApiError } from "@/lib/http";
+import { can, PLATFORM_LABEL, tickets } from "@/lib/m7";
+import type { CurrentUser } from "@/lib/roles";
 import { TicketStatusBadge } from "./ui";
 
-/** Un ticket : la question, les réponses dans l'ordre, puis ce que votre rôle peut faire. */
-export default function TicketDetail({ id, roles }: { id: string; roles: string[] }) {
-  const [ticket, setTicket] = useState<Ticket | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [toast, setToast] = useState<ToastMsg>(null);
+/** Une demande de conseil, comme une conversation : la question, les réponses, puis la réponse du conseiller. */
+export default function TicketDetail({ id, user }: { id: string; user: CurrentUser }) {
+  const staff = can.reply(user.roles);
+  const { data: ticket, error, reload, setData } = useLoad(
+    () =>
+      tickets.get(id).catch((e) => {
+        throw e instanceof ApiError && e.status === 404 ? new Error("Cette conversation n'existe pas.") : e;
+      }),
+    { key: id, every: 5000 }
+  );
   const [answer, setAnswer] = useState("");
-  const [busy, setBusy] = useState<"reply" | "close" | null>(null);
-
-  const load = useCallback(async () => {
-    try {
-      setTicket(await tickets.get(id));
-      setError(null);
-    } catch (e) {
-      setError(e instanceof M7Error && e.status === 404 ? "Ce ticket n'existe pas, ou il ne vous est pas visible." : e instanceof Error ? e.message : "Erreur inattendue");
-    }
-  }, [id]);
-
-  useEffect(() => {
-    load();
-    const timer = setInterval(load, 10000);
-    return () => clearInterval(timer);
-  }, [load]);
-
-  /** M7 renvoie le ticket à jour après chaque action. */
-  const act = async (kind: "reply" | "close", run: () => Promise<Ticket>, done: string) => {
-    setBusy(kind);
-    try {
-      setTicket(await run());
-      setToast({ kind: "success", text: done });
-      if (kind === "reply") setAnswer("");
-    } catch (e) {
-      setToast({ kind: "error", text: e instanceof Error ? e.message : "Erreur inattendue" });
-      load();
-    } finally {
-      setBusy(null);
-    }
-  };
-
+  const [closing, setClosing] = useState(false);
+  const [toast, setToast] = useState<ToastMsg>(null);
   const root = useEnter<HTMLDivElement>();
-  const closed = ticket?.status === "CLOSED";
+  const end = useRef<HTMLDivElement>(null);
+  const count = ticket?.replies.length ?? 0;
+  const seen = useRef(-1);
+  // Nouvelle réponse reçue pendant la lecture : on l'amène à l'écran.
+  useEffect(() => {
+    if (seen.current >= 0 && count > seen.current) end.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    if (ticket) seen.current = count;
+  }, [count, ticket]);
+
+  const reply = useSubmit(
+    () => tickets.reply(id, answer.trim()),
+    (updated) => {
+      setData(updated);
+      setAnswer("");
+    }
+  );
+  const close = useSubmit(
+    () => tickets.close(id),
+    (updated) => {
+      setData(updated);
+      setClosing(false);
+      setToast({ kind: "success", text: "Conversation fermée" });
+    }
+  );
+
+  if (error && !ticket) return <ErrorBanner message={error} onRetry={reload} />;
+  if (!ticket) return <Skeleton className="h-[28rem]" />;
+  const closed = ticket.status === "CLOSED";
 
   return (
-    <div ref={root} className="flex flex-col gap-[2.5em] pt-[2em]">
-      <Link href="/support" className="df-textlink inline-flex items-center gap-[0.5em] w-fit">
-        <ArrowLeft className="w-[1em] h-[1em]" /> Tous les tickets
-      </Link>
-
-      {error && <ErrorBanner message={error} onRetry={load} />}
-      {!ticket && !error && <Skeleton className="h-[24em]" />}
-
-      {ticket && (
-        <>
-          <header data-reveal className="flex flex-col items-start gap-[1em]">
-            <span className="df-eyebrow is--aqua">{PLATFORM_LABEL[ticket.platform]}</span>
-            <h1 className="df-h-l max-w-full break-words">{ticket.subject}</h1>
-            <TicketStatusBadge status={ticket.status} />
-          </header>
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-[0.75em] items-start">
-            <section className="lg:col-span-8 flex flex-col gap-[0.75em]" aria-label="Conversation">
-              <Message author={ticket.createdBy} at={ticket.createdAt} text={ticket.message} />
-              {ticket.replies.map((reply, i) => (
-                <Message key={i} author={reply.author} at={reply.repliedAt} text={reply.message} answer />
-              ))}
-
-              {closed ? (
-                <p className="df-small flex items-center gap-[0.5em] py-[0.75em]">
-                  <Lock className="w-[1em] h-[1em]" /> Fermé par {ticket.closedBy} le {dateTime(ticket.closedAt)}.
+    <div ref={root} className="flex flex-col gap-7">
+      <PageHeader
+        title={ticket.subject}
+        actions={
+          !closed && (
+            <button type="button" className="df-btn" onClick={() => setClosing(true)}>
+              <Lock className="df-btn__icon" /> Fermer la conversation
+            </button>
+          )
+        }
+      >
+        <div className="flex flex-wrap items-center gap-3 pt-1">
+          <TicketStatusBadge status={ticket.status} />
+          <span className="df-small">{PLATFORM_LABEL[ticket.platform]}</span>
+          {ticket.dailyBudget != null && <span className="df-small">{tnd(ticket.dailyBudget)} par jour</span>}
+          {staff && (
+            <span className="df-small">
+              <PersonName id={ticket.merchantId} />
+            </span>
+          )}
+        </div>
+      </PageHeader>
+      <section data-reveal className="df-card overflow-hidden">
+        <div className="df-chat p-6">
+          <Message author={<UserName login={ticket.createdBy} user={user} />} at={ticket.createdAt} text={ticket.message} mine={!staff} />
+          {ticket.replies.map((r, i) => (
+            <Message key={i} author={staff ? <UserName login={r.author} user={user} /> : "Votre conseiller"} at={r.repliedAt} text={r.message} mine={staff} />
+          ))}
+          <div ref={end} />
+        </div>
+        <div className="border-t border-[var(--df-line)] p-5">
+          {closed ? (
+            <p className="df-small flex items-center gap-2">
+              <Lock className="w-4 h-4" /> Fermée par <UserName login={ticket.closedBy} user={user} />, le {dateTime(ticket.closedAt)}.
+            </p>
+          ) : staff ? (
+            <form
+              className="flex flex-col gap-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                reply.submit();
+              }}
+            >
+              <textarea
+                required
+                rows={3}
+                maxLength={2000}
+                value={answer}
+                onChange={(e) => setAnswer(e.target.value)}
+                aria-label="Votre réponse"
+                placeholder="Montrez le produit dans les 3 premières secondes et affichez le prix."
+                className="df-input"
+              />
+              {reply.error && (
+                <p role="alert" className="df-error">
+                  {reply.error}
                 </p>
-              ) : can.reply(roles) ? (
-                <form
-                  className="df-card p-[1.75em] flex flex-col gap-[1.25em]"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    act("reply", () => tickets.reply(ticket.id, answer.trim()), "Réponse envoyée au marchand");
-                  }}
-                >
-                  <Field label="Votre réponse" id="answer">
-                    <textarea
-                      id="answer"
-                      required
-                      rows={4}
-                      maxLength={2000}
-                      value={answer}
-                      onChange={(e) => setAnswer(e.target.value)}
-                      className="df-input"
-                      placeholder="Ciblez les 25-34 ans et montrez le prix dans les 3 premières secondes."
-                    />
-                  </Field>
-                  <button type="submit" disabled={busy !== null || !answer.trim()} className="df-btn is--primary self-start">
-                    {busy === "reply" ? <Loader2 className="df-btn__icon animate-spin" /> : <Send className="df-btn__icon" />}
-                    <RollLabel>Répondre</RollLabel>
-                  </button>
-                </form>
-              ) : (
-                ticket.replies.length === 0 && <p className="df-small py-[0.75em]">Un conseiller va vous répondre. Cette page se met à jour toute seule.</p>
               )}
-            </section>
-
-            <aside data-reveal className="df-card lg:col-span-4 p-[1.75em] flex flex-col gap-[1.5em]">
-              <dl className="m6-kv">
-                <dt>Marchand</dt>
-                <dd className="df-mono">{ticket.merchantId}</dd>
-                <dt>Budget / jour</dt>
-                <dd>{money(ticket.dailyBudget, "TND")}</dd>
-                <dt>Ouvert le</dt>
-                <dd>{dateTime(ticket.createdAt)}</dd>
-              </dl>
-              {!closed && (
-                <button
-                  type="button"
-                  disabled={busy !== null}
-                  onClick={() => act("close", () => tickets.close(ticket.id), "Ticket fermé")}
-                  className="df-btn is--ghost self-start"
-                >
-                  {busy === "close" ? <Loader2 className="df-btn__icon animate-spin" /> : <Lock className="df-btn__icon" />}
-                  <RollLabel>Fermer le ticket</RollLabel>
-                </button>
-              )}
-            </aside>
-          </div>
-        </>
+              <div className="flex justify-end">
+                <SubmitButton busy={reply.busy} disabled={!answer.trim()}>
+                  <Send className="df-btn__icon" /> Répondre
+                </SubmitButton>
+              </div>
+            </form>
+          ) : (
+            <p className="df-small flex items-center justify-between gap-4">
+              {count ? "Besoin d'autre chose ? Ouvrez une nouvelle demande." : "Un conseiller va vous répondre. Vous verrez sa réponse ici."} <Live />
+            </p>
+          )}
+        </div>
+      </section>
+      {closing && (
+        <ConfirmDialog
+          title="Fermer cette conversation ?"
+          body={close.error ?? "Elle restera lisible, mais personne ne pourra plus y répondre."}
+          confirmLabel="Fermer"
+          cancelLabel="Garder ouverte"
+          busy={close.busy}
+          onConfirm={close.submit}
+          onClose={() => setClosing(false)}
+        />
       )}
-
       <Toast toast={toast} onClose={() => setToast(null)} />
     </div>
   );
 }
 
-function Message({ author, at, text, answer = false }: { author: string; at: string; text: string; answer?: boolean }) {
+function Message({ author, at, text, mine }: { author: React.ReactNode; at: string; text: string; mine: boolean }) {
   return (
-    <article className="df-card p-[1.75em] flex flex-col gap-[0.875em]">
-      <div className="flex flex-wrap items-center justify-between gap-[0.5em]">
-        <span className="flex items-center gap-[0.625em] font-semibold">
-          {author}
-          {answer && <span className="df-pill is--imported">Conseiller</span>}
-        </span>
-        <time className="df-mono text-[0.75em] text-[var(--df-muted)]">{dateTime(at)}</time>
-      </div>
-      <p className="whitespace-pre-wrap break-words leading-[1.6]">{text}</p>
+    <article className={`df-bubble ${mine ? "is--mine" : ""}`}>
+      <p className="df-small mb-1">
+        <b className="text-[var(--df-text)]">{author}</b>, <time title={dateTime(at)}>{timeAgo(at)}</time>
+      </p>
+      {text}
     </article>
   );
 }

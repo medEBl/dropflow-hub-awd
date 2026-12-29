@@ -1,217 +1,204 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { FileText, Printer } from "lucide-react";
-import { RollLabel, useEnter } from "@/components/m2/motion";
-import { dateTime, ErrorBanner, Skeleton, Toast, type ToastMsg } from "@/components/m2/ui";
+import { AlertTriangle, ArrowRight, Boxes, PackageCheck, PackageOpen, Printer, Truck, Warehouse } from "lucide-react";
+import { number } from "@/lib/format";
+import { ItemName, useProducts } from "@/components/m1/catalog";
+import { useLoad } from "@/components/ui/hooks";
+import { dateTime, Dialog, ErrorBanner, Note, PageHeader, Skeleton, Steps, tnd, Toast, type ToastMsg } from "@/components/ui/kit";
+import { useEnter } from "@/components/ui/motion";
+import { PersonName, UserName } from "@/components/ui/people";
+import { ApiError } from "@/lib/http";
 import { ORDER_ROLES } from "@/lib/m3";
+import { ACTION_LABEL, can, INCIDENTS, logistics, nextAction, PIPELINE, STATUS_META, type Parcel, type Pickup } from "@/lib/m4";
 import { EXCHANGE_ROLES } from "@/lib/m6";
-import { ACTION_LABEL, can, INCIDENTS, logistics, M4Error, nextAction, PIPELINE, STATUS_META, type Parcel, type Pickup } from "@/lib/m4";
+import { hasRole, type CurrentUser } from "@/lib/roles";
 import ActionDialog from "./ActionDialog";
-import { Dialog, ItemLine, LoadError, ParcelStatusBadge, tnd } from "./ui";
+import { origin, ParcelStatusBadge } from "./ui";
 
-const PICKUP_STATUS = (parcel: Parcel): Pickup["status"] =>
-  parcel.status === "TO_COLLECT" ? "TO_COLLECT" : parcel.status === "ANOMALY" ? "FAILED" : "COLLECTED";
+const ICONS = [Warehouse, PackageOpen, Boxes, Truck, PackageCheck];
+const pickupStatus = (p: Parcel): Pickup["status"] => (p.status === "TO_COLLECT" ? "TO_COLLECT" : p.status === "ANOMALY" ? "FAILED" : "COLLECTED");
 
-/** Un colis : son avancement, son contenu, son expédition, la prochaine action et le bordereau. */
-export default function ParcelDetail({ id, roles }: { id: string; roles: string[] }) {
-  const [parcel, setParcel] = useState<Parcel | null>(null);
-  const [pickup, setPickup] = useState<Pickup | null>(null);
-  const [error, setError] = useState<string | null>(null);
+/** Un colis : son avancement, son contenu, son transport et la prochaine étape. */
+export default function ParcelDetail({ id, user }: { id: string; user: CurrentUser }) {
+  const canAct = can.act(user.roles);
+  const { data, error, reload } = useLoad(
+    async () => {
+      const parcel = await logistics.parcel(id).catch((e) => {
+        throw e instanceof ApiError && e.status === 404 ? new Error(`Le colis #${id} n'existe pas.`) : e;
+      });
+      // La collecte (fournisseur, qui, quand) n'est lisible que par la logistique
+      const pickup = canAct ? ((await logistics.pickups(pickupStatus(parcel)).catch(() => [])).find((p) => p.parcelId === parcel.id) ?? null) : null;
+      return { parcel, pickup };
+    },
+    { key: id, every: 10000 }
+  );
   const [acting, setActing] = useState(false);
-  const [showLabel, setShowLabel] = useState(false);
+  const [printing, setPrinting] = useState(false);
   const [toast, setToast] = useState<ToastMsg>(null);
-  const closeToast = useCallback(() => setToast(null), []);
-  const canAct = can.act(roles);
-
-  const load = useCallback(async () => {
-    try {
-      const p = await logistics.parcel(id);
-      setParcel(p);
-      setError(null);
-      // La mission de collecte (fournisseur, agent) n'est lisible que par LOGISTICS et ADMIN
-      if (canAct) setPickup((await logistics.pickups(PICKUP_STATUS(p))).find((x) => x.parcelId === p.id) ?? null);
-    } catch (e) {
-      setError(e instanceof M4Error && e.status === 404 ? `Le colis #${id} n'existe pas ou ne vous appartient pas.` : e instanceof Error ? e.message : "Erreur inattendue");
-    }
-  }, [id, canAct]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
+  const known = useProducts(data?.parcel.items.map((i) => i.productId) ?? []);
   const root = useEnter<HTMLDivElement>();
-  const action = parcel ? nextAction(parcel.status) : null;
-  const allowed = (wanted: string[]) => roles.some((r) => wanted.includes(r));
+
+  if (error && !data) return <ErrorBanner message={error} onRetry={reload} />;
+  if (!data) return <Skeleton className="h-[28rem]" />;
+
+  const { parcel, pickup } = data;
+  const action = nextAction(parcel.status);
+  const finish = (kind: "success" | "error") => (text: string) => {
+    setActing(false);
+    setToast({ kind, text });
+    reload();
+  };
+  const source =
+    parcel.type === "ORDER"
+      ? hasRole(user.roles, ...ORDER_ROLES) && parcel.orderId && `/orders/${parcel.orderId}`
+      : hasRole(user.roles, ...EXCHANGE_ROLES) && parcel.exchangeId && `/exchanges/${parcel.exchangeId}`;
 
   return (
-    <div ref={root} className="flex flex-col gap-[2em] pt-[2em]">
-      <nav aria-label="Fil d'Ariane" className="df-small">
-        <Link href="/logistics" className="df-textlink !text-[1em]">
-          Logistique
-        </Link>
-        <span aria-hidden> › </span>
-        <span className="df-mono">#{id}</span>
-      </nav>
-
-      {error && <LoadError message={error} onRetry={load} />}
-      {!parcel && !error && <Skeleton className="h-[24em]" />}
-
-      {parcel && (
-        <>
-          <header data-reveal className="flex flex-col lg:flex-row lg:items-end justify-between gap-[1.5em]">
-            <div className="flex flex-col gap-[1em] min-w-0">
-              <h1 className="df-h-l">Colis #{parcel.id}</h1>
-              <div className="flex flex-wrap items-center gap-[0.5em_1.25em] df-small">
-                <ParcelStatusBadge status={parcel.status} />
-                {parcel.trackingNumber && <span className="df-mono text-[var(--df-text)]">{parcel.trackingNumber}</span>}
-                <span>Créé le {dateTime(parcel.createdAt)}</span>
-              </div>
-            </div>
-            {canAct && (
-              <div className="flex flex-wrap gap-[0.5em] shrink-0">
-                {parcel.trackingNumber && (
-                  <button type="button" onClick={() => setShowLabel(true)} className="df-btn is--ghost">
-                    <FileText className="df-btn__icon" />
-                    <RollLabel>Bordereau</RollLabel>
-                  </button>
-                )}
-                {action && (
-                  <button type="button" onClick={() => setActing(true)} className="df-btn is--primary">
-                    <RollLabel>{ACTION_LABEL[action]}</RollLabel>
-                  </button>
-                )}
-              </div>
-            )}
-          </header>
-
-          {parcel.failureReason && <ErrorBanner message={`${STATUS_META[parcel.status].label} : ${parcel.failureReason}`} />}
-
-          <Steps parcel={parcel} pickup={pickup} />
-
-          <div data-reveal className="grid grid-cols-1 lg:grid-cols-2 gap-[1em]">
-            <section className="df-card p-[2em] flex flex-col gap-[1.25em]">
-              <h2 className="df-h-s">Contenu</h2>
-              <dl className="m4-kv">
-                <dt>Commande</dt>
-                <dd>{parcel.orderId == null ? "—" : allowed(ORDER_ROLES) ? <Link className="m4-idlink" href={`/orders/${parcel.orderId}`}>#{parcel.orderId}</Link> : `#${parcel.orderId}`}</dd>
-                {parcel.exchangeId != null && (
-                  <>
-                    <dt>Échange</dt>
-                    <dd>{allowed(EXCHANGE_ROLES) ? <Link className="m4-idlink" href={`/exchanges/${parcel.exchangeId}`}>#{parcel.exchangeId}</Link> : `#${parcel.exchangeId}`}</dd>
-                  </>
-                )}
-                <dt>Marchand</dt>
-                <dd className="df-mono">{parcel.merchantId ?? "—"}</dd>
-                <dt>Produits</dt>
+    <div ref={root} className="flex flex-col gap-7">
+      <PageHeader
+        title={`Colis #${parcel.id}`}
+        actions={
+          canAct && (
+            <>
+              {parcel.trackingNumber && (
+                <button type="button" onClick={() => setPrinting(true)} className="df-btn">
+                  <Printer className="df-btn__icon" /> Bordereau
+                </button>
+              )}
+              {action && (
+                <button type="button" onClick={() => setActing(true)} className="df-btn is--primary">
+                  {ACTION_LABEL[action]} <ArrowRight className="df-btn__icon" />
+                </button>
+              )}
+            </>
+          )
+        }
+      >
+        <div className="flex flex-wrap items-center gap-3 pt-1">
+          <ParcelStatusBadge status={parcel.status} />
+          <span className="df-small">Créé le {dateTime(parcel.createdAt)}</span>
+        </div>
+      </PageHeader>
+      {parcel.failureReason && (
+        <Note tone="warn">
+          <b>{STATUS_META[parcel.status].label}.</b> {parcel.failureReason}
+        </Note>
+      )}
+      <section data-reveal className="df-card p-6">
+        <Progress parcel={parcel} pickup={pickup} />
+      </section>
+      <div className="grid lg:grid-cols-2 gap-6 items-start">
+        <section data-reveal className="df-card p-6 flex flex-col gap-5">
+          <h2 className="df-h-s">Contenu</h2>
+          <ul className="flex flex-col gap-4">
+            {parcel.items.map((item, i) => (
+              <li key={i} className="flex items-center justify-between gap-4">
+                <ItemName product={known.get(item.productId ?? "")} sku={item.sku} fallback={item.productId} />
+                {item.quantity != null && <b className="whitespace-nowrap">× {item.quantity}</b>}
+              </li>
+            ))}
+          </ul>
+          <hr className="df-hr" />
+          <dl className="df-kv">
+            <dt>Origine</dt>
+            <dd>
+              {source ? (
+                <Link href={source} className="df-idlink">
+                  {origin(parcel)}
+                </Link>
+              ) : (
+                origin(parcel)
+              )}
+            </dd>
+            {can.allMerchants(user.roles) && (
+              <>
+                <dt>Vendeur</dt>
                 <dd>
-                  <ul className="m4-items">
-                    {parcel.items.map((item, i) => (
-                      <li key={i}>
-                        <ItemLine item={item} />
-                        {item.sku && item.productId && <div className="df-small df-mono">{item.productId}</div>}
-                      </li>
-                    ))}
-                  </ul>
+                  <PersonName id={parcel.merchantId} />
                 </dd>
-                {pickup && (
+              </>
+            )}
+            {pickup && (
+              <>
+                <dt>Fournisseur</dt>
+                <dd>
+                  <PersonName id={pickup.supplierId} />
+                </dd>
+                {pickup.collectedBy && (
                   <>
-                    <dt>Fournisseur</dt>
-                    <dd className="df-mono">{pickup.supplierId ?? "—"}</dd>
                     <dt>Collecté par</dt>
-                    <dd>{pickup.collectedBy ?? "—"}</dd>
+                    <dd>
+                      <UserName login={pickup.collectedBy} user={user} />
+                    </dd>
                   </>
                 )}
-              </dl>
-            </section>
-            <section className="df-card p-[2em] flex flex-col gap-[1.25em]">
-              <h2 className="df-h-s">Expédition</h2>
-              <dl className="m4-kv">
-                <dt>Transporteur</dt>
-                <dd>{parcel.carrierName ?? "—"}</dd>
-                <dt>N° de suivi</dt>
-                <dd className="df-mono">{parcel.trackingNumber ?? "—"}</dd>
+              </>
+            )}
+          </dl>
+        </section>
+        <section data-reveal className="df-card p-6 flex flex-col gap-5">
+          <h2 className="df-h-s">Transport et paiement</h2>
+          <dl className="df-kv">
+            <dt>Transporteur</dt>
+            <dd>{parcel.carrierName ?? "Choisi à l'emballage"}</dd>
+            <dt>N° de suivi</dt>
+            <dd>{parcel.trackingNumber ?? "Créé à l'emballage"}</dd>
+            {parcel.packageWeightGrams != null && (
+              <>
                 <dt>Poids</dt>
-                <dd>{parcel.packageWeightGrams != null ? `${parcel.packageWeightGrams.toLocaleString("fr-FR")} g` : "—"}</dd>
-                <dt>À encaisser</dt>
-                <dd>{parcel.type === "ORDER" ? tnd(parcel.codAmount) : "Rien (colis de remplacement)"}</dd>
-                {parcel.type === "ORDER" && (
-                  <>
-                    <dt>Encaissé</dt>
-                    <dd>{tnd(parcel.codCollected)}</dd>
-                  </>
-                )}
-              </dl>
-            </section>
-          </div>
-        </>
-      )}
-
-      {parcel && acting && action && (
-        <ActionDialog
-          parcel={parcel}
-          action={action}
-          carriers={[]}
-          onClose={() => setActing(false)}
-          onDone={(text) => {
-            setActing(false);
-            setToast({ kind: "success", text });
-            load();
-          }}
-          onStale={(text) => {
-            setActing(false);
-            setToast({ kind: "error", text });
-            load();
-          }}
-        />
-      )}
-      {parcel && showLabel && <LabelDialog id={parcel.id} onClose={() => setShowLabel(false)} />}
-      <Toast toast={toast} onClose={closeToast} />
+                <dd>{number(parcel.packageWeightGrams)} g</dd>
+              </>
+            )}
+            <dt>À encaisser</dt>
+            <dd>{parcel.type === "ORDER" ? tnd(parcel.codAmount) : "Rien, colis de remplacement"}</dd>
+            {parcel.codCollected != null && (
+              <>
+                <dt>Encaissé</dt>
+                <dd style={{ color: "var(--df-aqua)" }}>{tnd(parcel.codCollected)}</dd>
+              </>
+            )}
+          </dl>
+        </section>
+      </div>
+      {acting && action && <ActionDialog parcel={parcel} action={action} carriers={[]} onClose={() => setActing(false)} onDone={finish("success")} onStale={finish("error")} />}
+      {printing && <LabelDialog id={parcel.id} onClose={() => setPrinting(false)} />}
+      <Toast toast={toast} onClose={() => setToast(null)} />
     </div>
   );
 }
 
-function Steps({ parcel, pickup }: { parcel: Parcel; pickup: Pickup | null }) {
+function Progress({ parcel, pickup }: { parcel: Parcel; pickup: Pickup | null }) {
   const incident = INCIDENTS.includes(parcel.status);
-  // Produit indisponible : arrêt à la collecte ; livraison échouée : arrêt à la livraison
+  // Produit indisponible : arrêt à la collecte. Livraison échouée : arrêt à la livraison.
   const stage = parcel.status === "ANOMALY" ? 1 : parcel.status === "FAILED" ? 4 : PIPELINE.indexOf(parcel.status);
   const dates = [parcel.createdAt, pickup?.collectedAt, parcel.packedAt, parcel.shippedAt, parcel.deliveredAt];
   return (
-    <ol data-reveal className="m4-steps" style={{ ["--c" as string]: STATUS_META[parcel.status].color }} aria-label="Avancement du colis">
-      {PIPELINE.map((s, i) => (
-        <li key={s} className={`m4-step ${i < stage ? "is--done" : i === stage ? "is--current" : ""}`} aria-current={i === stage ? "step" : undefined}>
-          <span className="m4-step__name">{incident && i === stage ? STATUS_META[parcel.status].label : STATUS_META[s].label}</span>
-          <span className="df-small">{dates[i] ? dateTime(dates[i]) : ""}</span>
-        </li>
-      ))}
-    </ol>
+    <Steps
+      current={stage}
+      done={parcel.status === "DELIVERED"}
+      color={STATUS_META[parcel.status].color}
+      steps={PIPELINE.map((s, i) => ({
+        key: s,
+        label: STATUS_META[incident && i === stage ? parcel.status : s].label,
+        icon: incident && i === stage ? AlertTriangle : ICONS[i],
+        note: dates[i] ? dateTime(dates[i]) : undefined,
+      }))}
+    />
   );
 }
 
 function LabelDialog({ id, onClose }: { id: number; onClose: () => void }) {
-  const [text, setText] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const load = useCallback(() => {
-    logistics.label(id).then(
-      (t) => {
-        setText(t);
-        setError(null);
-      },
-      (e: Error) => setError(e.message)
-    );
-  }, [id]);
-  useEffect(load, [load]);
-
+  const { data, error, reload } = useLoad(() => logistics.label(id));
   return (
-    <Dialog title={`Bordereau du colis #${id}`} onClose={onClose}>
-      {error && <LoadError message={error} onRetry={load} />}
-      {!text && !error && <Skeleton className="h-[12em]" />}
-      {text && <pre className="m4-label">{text.trim()}</pre>}
+    <Dialog title={`Bordereau du colis #${id}`} subtitle="À coller sur le colis." onClose={onClose}>
+      {error && <ErrorBanner message={error} onRetry={reload} />}
+      {!data && !error && <Skeleton className="h-48" />}
+      {data && <pre className="df-label-print">{data.trim()}</pre>}
       <div className="flex justify-end">
-        <button type="button" disabled={!text} onClick={() => window.print()} className="df-btn is--primary">
-          <Printer className="df-btn__icon" />
-          <RollLabel>Imprimer</RollLabel>
+        <button type="button" disabled={!data} onClick={() => window.print()} className="df-btn is--primary">
+          <Printer className="df-btn__icon" /> Imprimer
         </button>
       </div>
     </Dialog>

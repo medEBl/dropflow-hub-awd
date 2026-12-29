@@ -11,6 +11,8 @@ declare module "next-auth" {
       roles: string[];
     } & DefaultSession["user"];
     roles: string[];
+    /** Numéro de cette session sur le serveur de connexion. */
+    sid?: string;
     error?: "RefreshTokenError" | string;
   }
 
@@ -23,7 +25,10 @@ declare module "next-auth/jwt" {
   interface JWT {
     accessToken?: string;
     refreshToken?: string;
+    /** Sert seulement à fermer la session au moment de la déconnexion. */
+    idToken?: string;
     expiresAt?: number;
+    sid?: string;
     preferredUsername?: string;
     merchantId?: string;
     supplierId?: string;

@@ -1,156 +1,116 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronDown, Loader2, ScrollText } from "lucide-react";
-import { RollLabel, useEnter } from "@/components/m2/motion";
-import { dateTime, EmptyState, ErrorBanner, PageHeader, SearchInput, Skeleton, timeAgo } from "@/components/m2/ui";
-import { eventLabel, events, eventSummary, SOURCE_LABEL, type EventPage, type EventSource, type EventStats, type SystemEvent } from "@/lib/m7";
-import { LevelBadge } from "./ui";
+import { useEffect, useState } from "react";
+import { Activity, AlertTriangle, Boxes, Coins, RefreshCcw, ScrollText, ShoppingBag, Store, Truck } from "lucide-react";
+import { useLoad } from "@/components/ui/hooks";
+import { dateTime, EmptyState, ErrorBanner, Live, PageHeader, plural, SearchInput, Skeleton, StatCard, timeAgo } from "@/components/ui/kit";
+import { useEnter } from "@/components/ui/motion";
+import { PersonName } from "@/components/ui/people";
+import { eventLabel, events, eventSummary, SOURCE_LABEL, type EventSource, type SystemEvent } from "@/lib/m7";
+import type { CurrentUser } from "@/lib/roles";
 
 const PAGE = 50;
+const MAX = 200;
+const SOURCES = Object.keys(SOURCE_LABEL) as EventSource[];
+export const SOURCE_ICON: Record<EventSource, typeof Truck> = { M1: Boxes, M2: Store, M3: ShoppingBag, M4: Truck, M5: Coins, M6: RefreshCcw };
 
-/** Journal d'audit de l'administrateur : chiffres par microservice (qui servent de filtre), puis les événements. */
-export default function EventsClient() {
-  const [stats, setStats] = useState<EventStats | null>(null);
-  const [data, setData] = useState<EventPage | null>(null);
-  const [error, setError] = useState<string | null>(null);
+/** Tout ce qui se passe sur la plateforme, en direct : filtrer par domaine, retrouver l'histoire d'une commande. */
+export default function EventsClient(_: { user: CurrentUser }) {
   const [source, setSource] = useState<EventSource | undefined>();
-  const [warningsOnly, setWarningsOnly] = useState(false);
+  const [warnings, setWarnings] = useState(false);
+  const [typed, setTyped] = useState("");
   const [orderId, setOrderId] = useState("");
   const [size, setSize] = useState(PAGE);
-  /** Une réponse lente d'un ancien filtre ne doit pas remplacer la plus récente. */
-  const last = useRef(0);
-
-  const load = useCallback(async () => {
-    const call = ++last.current;
-    try {
-      const [nextStats, nextData] = await Promise.all([
-        events.stats(),
-        events.list({ source, level: warningsOnly ? "WARNING" : undefined, orderId: orderId.trim() || undefined, size }),
-      ]);
-      if (call !== last.current) return;
-      setStats(nextStats);
-      setData(nextData);
-      setError(null);
-    } catch (e) {
-      if (call === last.current) setError(e instanceof Error ? e.message : "Erreur inattendue");
-    }
-  }, [source, warningsOnly, orderId, size]);
-
   useEffect(() => {
-    const first = setTimeout(load, 250); // laisse finir la saisie du numéro de commande
-    const timer = setInterval(load, 5000);
-    return () => {
-      clearTimeout(first);
-      clearInterval(timer);
-    };
-  }, [load]);
-
-  const filtered = !!source || warningsOnly || !!orderId.trim();
+    const timer = setTimeout(() => setOrderId(typed.trim().replace(/^#/, "")), 300);
+    return () => clearTimeout(timer);
+  }, [typed]);
+  const stats = useLoad(events.stats, { every: 5000 });
+  const { data, error, reload } = useLoad(() => events.list({ source, level: warnings ? "WARNING" : undefined, orderId: orderId || undefined, size }), {
+    key: [source, warnings, orderId, size].join("|"),
+    every: 5000,
+  });
+  const filtered = !!source || warnings || !!orderId;
   const root = useEnter<HTMLDivElement>();
-
   return (
-    <div ref={root} className="flex flex-col gap-[3em]">
-      <PageHeader
-        eyebrow="M7 · Administration"
-        title="Journal central"
-        description="Tout ce que les six services annoncent sur RabbitMQ, au même endroit. Tapez un numéro de commande pour revoir son histoire. Actualisé toutes les 5 secondes."
-      />
-
-      {error && <ErrorBanner message={error} onRetry={load} />}
-
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-[0.75em]">
-        {(stats?.services ?? (Object.keys(SOURCE_LABEL) as EventSource[]).map((s) => ({ source: s, total: null, warnings: 0, lastEventAt: null }))).map((s) => (
-          <button
-            key={s.source}
-            data-reveal
-            onClick={() => setSource(source === s.source ? undefined : s.source)}
-            aria-pressed={source === s.source}
-            className="df-card is--link p-[1.25em] !flex flex-col items-start gap-[0.75em] text-left"
-            style={source === s.source ? { outline: "2px solid var(--df-accent)" } : undefined}
-          >
-            <span className="df-eyebrow">
-              {s.source} · {SOURCE_LABEL[s.source]}
-            </span>
-            <span className="df-h-l df-mono">{s.total ?? "–"}</span>
-            <span className="df-small">{s.lastEventAt ? timeAgo(s.lastEventAt) : s.total === null ? "" : "Rien reçu"}</span>
-            {s.warnings > 0 && <span className="df-pill is--quarantined w-fit">{s.warnings} à surveiller</span>}
-          </button>
-        ))}
-      </div>
-
-      <div className="flex flex-col gap-[1.25em]">
-        <div data-reveal className="flex flex-col sm:flex-row sm:items-center justify-between gap-[1em] pb-[1.25em] border-b border-[var(--df-line)]">
-          <div className="flex flex-wrap items-center gap-[1.25em]">
-            <span className="df-small">
-              {data ? data.total : "–"} événement{data && data.total > 1 ? "s" : ""}
-              {source && ` · ${source}`}
-            </span>
-            <label className="m6-check">
-              <input type="checkbox" checked={warningsOnly} onChange={(e) => setWarningsOnly(e.target.checked)} />
-              À surveiller seulement
-            </label>
-          </div>
-          <SearchInput value={orderId} onChange={setOrderId} placeholder="Numéro de commande" />
-        </div>
-
-        {!data && !error && <Skeleton className="h-[20em]" />}
-
-        {data && data.items.length === 0 && (
-          <div className="df-card">
-            <EmptyState
-              icon={ScrollText}
-              title={filtered ? "Aucun événement ne correspond" : "Journal vide"}
-              hint={filtered ? "Changez les filtres." : "Confirmez une commande ou créez un échange : l'événement apparaîtra ici."}
+    <div ref={root} className="flex flex-col gap-7">
+      <PageHeader icon={Activity} title="Activité" description="Tout ce qui se passe sur la plateforme, au moment où ça se passe." actions={<Live />} />
+      <div className="df-stats">
+        {SOURCES.map((s) => {
+          const line = stats.data?.services.find((x) => x.source === s);
+          return (
+            <StatCard
+              key={s}
+              label={SOURCE_LABEL[s]}
+              value={stats.data ? (line?.total ?? 0) : null}
+              icon={SOURCE_ICON[s]}
+              hint={line?.warnings ? `${line.warnings} à surveiller` : line?.lastEventAt ? timeAgo(line.lastEventAt) : "Rien pour l'instant"}
+              color={line?.warnings ? "var(--df-amber)" : undefined}
+              active={source === s}
+              onClick={() => setSource(source === s ? undefined : s)}
             />
+          );
+        })}
+      </div>
+      {error && <ErrorBanner message={error} onRetry={reload} />}
+      <section className="flex flex-col gap-4">
+        <div className="df-toolbar">
+          <SearchInput value={typed} onChange={setTyped} placeholder="N° de commande" />
+          <label className="df-check">
+            <input type="checkbox" checked={warnings} onChange={(e) => setWarnings(e.target.checked)} /> À surveiller seulement
+          </label>
+        </div>
+        {!data && !error && <Skeleton className="h-96" />}
+        {data && (
+          <div className="df-card overflow-hidden">
+            {data.items.length === 0 ? (
+              <EmptyState icon={ScrollText} title={filtered ? "Rien ne correspond" : "Aucune activité"} hint={filtered ? "Changez les filtres." : "La première commande apparaîtra ici."} />
+            ) : (
+              <EventList items={data.items} />
+            )}
           </div>
         )}
-
-        {data && data.items.length > 0 && (
-          <ol className="df-card overflow-hidden">
-            {data.items.map((e) => (
-              <EventLine key={e.id} event={e} />
-            ))}
-          </ol>
-        )}
-
-        {data && data.items.length < data.total && size < 200 && (
-          <button onClick={() => setSize(Math.min(size + PAGE, 200))} className="df-btn is--ghost self-center">
-            {data.size !== size && <Loader2 className="df-btn__icon animate-spin" />}
-            <RollLabel>Voir plus</RollLabel>
+        {data && data.items.length < data.total && size < MAX && (
+          <button type="button" onClick={() => setSize(Math.min(size + PAGE, MAX))} className="df-btn self-center">
+            Voir plus ({plural(data.total - data.items.length, "restant")})
           </button>
         )}
-      </div>
+      </section>
     </div>
   );
 }
 
-/** Une ligne ; un clic montre le message complet tel que le service l'a envoyé. */
-function EventLine({ event }: { event: SystemEvent }) {
+export function EventList({ items }: { items: SystemEvent[] }) {
   return (
-    <li className="border-b border-[var(--df-line)] last:border-b-0">
-      <details className="group">
-        <summary className="grid grid-cols-[auto_1fr_auto] md:grid-cols-[2.5em_16em_1fr_auto_auto] items-center gap-x-[1.25em] gap-y-[0.5em] px-[1.5em] py-[1.125em] cursor-pointer list-none [&::-webkit-details-marker]:hidden hover:bg-[var(--df-raised)]">
-          <span className="df-mono font-semibold">{event.source}</span>
-          <span className="min-w-0 break-words md:contents">
-            <span className="block font-semibold">{eventLabel(event.eventType)}</span>
-            <span className="block df-small min-w-0 md:truncate">{eventSummary(event)}</span>
-          </span>
-          <span className="hidden md:block">{event.level === "WARNING" && <LevelBadge level={event.level} />}</span>
-          <span className="flex items-center gap-[0.75em]">
-            <time className="df-mono text-[0.75em] text-[var(--df-muted)] whitespace-nowrap" title={dateTime(event.occurredAt)}>
-              {timeAgo(event.occurredAt)}
+    <ol>
+      {items.map((e) => {
+        const warning = e.level === "WARNING";
+        const Icon = warning ? AlertTriangle : (SOURCE_ICON[e.source] ?? Activity);
+        const color = warning ? "var(--df-amber)" : "var(--df-accent)";
+        const summary = eventSummary(e);
+        return (
+          <li key={e.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-4 px-5 py-4 border-b border-[var(--df-line)] last:border-b-0">
+            <span className="grid place-items-center w-10 h-10 rounded-xl" style={{ color, background: `color-mix(in srgb, ${color} 13%, transparent)` }}>
+              <Icon className="w-5 h-5" />
+            </span>
+            <span className="min-w-0">
+              <b className="block text-[0.9375rem]">{eventLabel(e.eventType)}</b>
+              <span className="df-small block truncate">
+                {e.merchantId && (
+                  <>
+                    <PersonName id={e.merchantId} />
+                    {summary && ", "}
+                  </>
+                )}
+                {summary}
+              </span>
+            </span>
+            <time className="df-small whitespace-nowrap" title={dateTime(e.occurredAt)}>
+              {timeAgo(e.occurredAt)}
             </time>
-            <ChevronDown className="w-[1em] h-[1em] transition-transform group-open:rotate-180" />
-          </span>
-        </summary>
-        <div className="px-[1.5em] pb-[1.5em] flex flex-col gap-[0.75em]">
-          <span className="df-small df-mono break-all">
-            {event.routingKey} · {event.eventType} · {event.id}
-          </span>
-          <pre className="df-mono text-[0.8125em] leading-[1.6] p-[1.25em] rounded-[0.5em] bg-[var(--df-raised)] overflow-x-auto">{JSON.stringify(event.payload, null, 2)}</pre>
-        </div>
-      </details>
-    </li>
+          </li>
+        );
+      })}
+    </ol>
   );
 }

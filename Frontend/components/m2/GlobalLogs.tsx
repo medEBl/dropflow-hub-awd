@@ -1,124 +1,78 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { ScrollText } from "lucide-react";
-import { M2Error, m2, type IntegrationLog, type LogType } from "@/lib/m2";
-import { useEnter, useFlipPill } from "./motion";
-import { ArrowChip, EmptyState, ErrorBanner, LogBadge, PageHeader, SearchInput, Skeleton, dateTime, timeAgo } from "./ui";
+import { ChevronRight, History } from "lucide-react";
+import { useLoad } from "@/components/ui/hooks";
+import { dateTime, EmptyState, ErrorBanner, Live, PageHeader, SearchInput, Segments, Skeleton, timeAgo } from "@/components/ui/kit";
+import { useEnter } from "@/components/ui/motion";
+import { logText, shops, type IntegrationLog, type LogType } from "@/lib/m2";
+import type { CurrentUser } from "@/lib/roles";
+import { LogBadge } from "./ui";
 
-type Group = "ALL" | "OK" | "ERR" | "WARN";
-const GROUPS: { id: Group; label: string; types: LogType[] | null }[] = [
-  { id: "ALL", label: "Tout", types: null },
-  { id: "OK", label: "Succès", types: ["SHOP_CONNECTED", "WEBHOOK_RECEIVED", "ORDER_IMPORTED", "SYNC_REQUESTED"] },
-  { id: "ERR", label: "Erreurs", types: ["SIGNATURE_REJECTED", "ORDER_REJECTED"] },
-  { id: "WARN", label: "À surveiller", types: ["ORDER_QUARANTINED", "WEBHOOK_DUPLICATE"] },
-];
+type Group = "ALL" | "OK" | "PROBLEM";
+const PROBLEMS: LogType[] = ["SIGNATURE_REJECTED", "ORDER_REJECTED", "ORDER_QUARANTINED"];
+const inGroup = (log: IntegrationLog, group: Group) => group === "ALL" || PROBLEMS.includes(log.type) === (group === "PROBLEM");
 
-/** Journal d'intégration de toutes les boutiques (100 dernières entrées). */
-export default function GlobalLogs() {
-  const [logs, setLogs] = useState<IntegrationLog[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+/** Tout ce qui s'est passé dans les boutiques reliées, du plus récent au plus ancien. */
+export default function GlobalLogs(_: { user: CurrentUser }) {
   const [group, setGroup] = useState<Group>("ALL");
   const [query, setQuery] = useState("");
-
-  const load = useCallback(async () => {
-    try {
-      setLogs(await m2<IntegrationLog[]>("integrations/logs"));
-      setError(null);
-    } catch (e) {
-      setError(e instanceof M2Error ? e.message : "Erreur inattendue");
-    }
-  }, []);
-
-  useEffect(() => {
-    load();
-    const timer = setInterval(load, 3000);
-    return () => clearInterval(timer);
-  }, [load]);
-
-  const visible = useMemo(() => {
-    const types = GROUPS.find((g) => g.id === group)!.types;
-    const q = query.trim().toLowerCase();
-    return (logs ?? []).filter((l) => (!types || types.includes(l.type)) && (!q || (l.message ?? "").toLowerCase().includes(q)));
-  }, [logs, group, query]);
-
+  const { data, error, reload } = useLoad(async () => {
+    const [logs, list] = await Promise.all([shops.allLogs(), shops.list()]);
+    return { logs, names: new Map(list.map((shop) => [shop.id, shop.name])) };
+  }, { every: 5000 });
+  const q = query.trim().toLowerCase();
+  const visible = (data?.logs ?? []).filter((log) => inGroup(log, group) && (!q || `${logText(log)} ${data?.names.get(log.shopId ?? "") ?? ""}`.toLowerCase().includes(q)));
+  const count = (id: Group) => data?.logs.filter((log) => inGroup(log, id)).length;
   const root = useEnter<HTMLDivElement>();
-  const groups = useFlipPill<HTMLDivElement>([group, logs === null]);
-
   return (
-    <div ref={root} className="flex flex-col gap-[3em]">
-      <PageHeader
-        eyebrow="Traçabilité"
-        title="Journal d'intégration"
-        description="Tous les échanges avec les boutiques : webhooks reçus, signatures refusées, imports, quarantaines. Actualisé toutes les 3 secondes."
-      />
-
-      <div data-reveal className="flex flex-col sm:flex-row sm:items-center justify-between gap-[0.75em] pb-[1.25em] border-b border-[var(--df-line)]">
-        <div ref={groups} className="df-seg is--light w-fit" role="tablist" aria-label="Type d'événement">
-          <span data-flip-bg className="df-seg__bg" />
-          {GROUPS.map(({ id, label, types }) => {
-            const n = (logs ?? []).filter((l) => !types || types.includes(l.type)).length;
-            return (
-              <button
-                key={id}
-                role="tab"
-                aria-selected={group === id}
-                data-flip-item
-                data-flip-active={group === id ? "" : undefined}
-                onClick={() => setGroup(id)}
-                className="df-seg__item"
-              >
-                <span className="df-seg__label">
-                  {label}
-                  <span className="df-seg__count">{n}</span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        <SearchInput value={query} onChange={setQuery} placeholder="Rechercher dans les messages…" />
+    <div ref={root} className="flex flex-col gap-7">
+      <PageHeader icon={History} title="Historique des boutiques" description="Les commandes reçues, importées ou refusées, boutique par boutique." actions={<Live />} />
+      <div className="df-toolbar">
+        <SearchInput value={query} onChange={setQuery} placeholder="Commande ou boutique" />
+        <Segments
+          label="Type"
+          value={group}
+          onChange={setGroup}
+          options={[
+            { id: "ALL", label: "Tout", count: count("ALL") },
+            { id: "OK", label: "Réussi", count: count("OK") },
+            { id: "PROBLEM", label: "Problèmes", count: count("PROBLEM") },
+          ]}
+        />
       </div>
-
-      {error && <ErrorBanner message={error} onRetry={load} />}
-      {!logs && !error && <Skeleton className="h-[24em]" />}
-      {logs && <Timeline logs={visible} showShop />}
+      {error && <ErrorBanner message={error} onRetry={reload} />}
+      {!data && !error && <Skeleton className="h-96" />}
+      {data && (
+        <div className="df-card overflow-hidden">
+          <LogList logs={visible} names={data.names} />
+        </div>
+      )}
     </div>
   );
 }
 
-/** Journal en liste horodatée (réutilisé dans la fiche boutique). */
-export function Timeline({ logs, showShop = false }: { logs: IntegrationLog[]; showShop?: boolean }) {
-  if (logs.length === 0) {
-    return (
-      <div className="df-card">
-        <EmptyState icon={ScrollText} title="Journal vide" hint="Les événements apparaîtront ici dès qu'une boutique enverra un webhook." />
-      </div>
-    );
-  }
+export function LogList({ logs, names }: { logs: IntegrationLog[]; names?: Map<string, string> }) {
+  if (logs.length === 0) return <EmptyState icon={History} title="Rien à afficher" hint="L'activité apparaîtra ici dès qu'une commande arrivera." />;
   return (
-    <ol className="df-card overflow-hidden">
+    <ol>
       {logs.map((log, i) => (
-        <li
-          key={`${log.createdAt}-${i}`}
-          data-reveal
-          className="grid grid-cols-1 sm:grid-cols-[3.5em_13em_1fr_auto] items-center gap-x-[1.25em] gap-y-[0.5em] px-[1.5em] py-[1.125em] border-b border-[var(--df-line)] last:border-b-0 transition-colors hover:bg-[var(--df-raised)]"
-        >
-          <span className="hidden sm:block df-mono text-[0.75em] text-[var(--df-muted)]">{String(i + 1).padStart(3, "0")}</span>
-          <div>
+        <li key={`${log.createdAt}-${i}`} className="grid sm:grid-cols-[12rem_minmax(0,1fr)_auto] items-center gap-x-5 gap-y-2 px-5 py-4 border-b border-[var(--df-line)] last:border-b-0">
+          <span>
             <LogBadge type={log.type} />
-          </div>
-          <p className="min-w-0 text-[0.9375em] leading-[1.45] break-words">{log.message}</p>
-          <div className="flex items-center gap-[0.75em] shrink-0">
-            <time className="df-mono text-[0.75em] text-[var(--df-muted)] whitespace-nowrap" title={dateTime(log.createdAt)}>
-              {timeAgo(log.createdAt)}
-            </time>
-            {showShop && log.shopId && (
-              <Link href={`/integrations/shops/${log.shopId}`} className="text-[0.875em]" title="Ouvrir la boutique" aria-label="Ouvrir la boutique">
-                <ArrowChip />
+          </span>
+          <span className="min-w-0 text-[0.9375rem] break-words">
+            {logText(log)}
+            {names && log.shopId && names.get(log.shopId) && (
+              <Link href={`/integrations/shops/${log.shopId}`} className="df-small flex items-center gap-1 hover:text-[var(--df-text)] w-fit">
+                {names.get(log.shopId)} <ChevronRight className="w-3.5 h-3.5" />
               </Link>
             )}
-          </div>
+          </span>
+          <time className="df-small" title={dateTime(log.createdAt)}>
+            {timeAgo(log.createdAt)}
+          </time>
         </li>
       ))}
     </ol>

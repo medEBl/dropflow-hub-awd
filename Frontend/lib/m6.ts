@@ -1,7 +1,5 @@
-/**
- * Client de l'API de M6 — echanges-service (contrat : Documentation/contracts/m6.md).
- * Les appels passent par /api/m6/** (route Next.js) qui ajoute le jeton Keycloak côté serveur.
- */
+/** Échanges après livraison. */
+import { query, requestJson, send } from "./http";
 
 export type ExchangeStatus = "PENDING_VERIFICATION" | "INSPECTED" | "APPROVED" | "REJECTED" | "CANCELLED";
 export type ExchangeReason = "WRONG_SIZE" | "WRONG_ITEM" | "DAMAGED_IN_TRANSIT" | "DEFECTIVE" | "OTHER";
@@ -27,7 +25,7 @@ export interface Exchange {
   id: number;
   orderId: string;
   productId: string;
-  /** Taille ou couleur exacte retournée (SKU M1) ; null tant que M3 n'a pas confirmé la commande. */
+  /** Taille ou couleur exacte retournée ; null tant que la commande n'est pas vérifiée. */
   returnedSku: string | null;
   merchantId: string;
   requestedBy: string;
@@ -35,7 +33,7 @@ export interface Exchange {
   description: string | null;
   quantity: number;
   replacementProductId: string;
-  /** SKU sorti du stock de M1 ; rempli à l'approbation. */
+  /** Article sorti du stock ; rempli à l'approbation. */
   replacementSku: string | null;
   status: ExchangeStatus;
   orderVerification: OrderVerification;
@@ -62,7 +60,7 @@ export const STATUSES: ExchangeStatus[] = ["PENDING_VERIFICATION", "INSPECTED", 
 
 export const STATUS_META: Record<ExchangeStatus, { label: string; pill: string; color: string }> = {
   PENDING_VERIFICATION: { label: "En attente", pill: "is--received", color: "var(--df-sky)" },
-  INSPECTED: { label: "Inspecté", pill: "is--quarantined", color: "var(--df-amber)" },
+  INSPECTED: { label: "Article contrôlé", pill: "is--quarantined", color: "var(--df-amber)" },
   APPROVED: { label: "Approuvé", pill: "is--imported", color: "var(--df-aqua)" },
   REJECTED: { label: "Refusé", pill: "is--rejected", color: "var(--df-coral)" },
   CANCELLED: { label: "Annulé", pill: "is--neutral", color: "var(--df-n500)" },
@@ -85,10 +83,10 @@ export const CONDITION_LABEL: Record<ItemCondition, string> = {
   MISSING_PARTS: "Pièces manquantes",
 };
 
-/** Seuls les articles intacts peuvent revenir en stock (règle de M6). */
+/** Seuls les articles intacts peuvent revenir en stock. */
 export const RESTOCKABLE: ItemCondition[] = ["INTACT_SEALED", "INTACT_OPENED"];
 
-// ---- Rôles (mêmes règles que le backend M6, section 1.1 du contrat ; noms du realm et alias acceptés) ----
+// ---- Rôles (mêmes règles que le service) ----
 const ALIASES: Record<string, string> = {
   ECOMMERCANT: "MERCHANT",
   AGENT_CONFIRMATION: "AGENT",
@@ -110,56 +108,19 @@ export const can = {
   cancel: (roles: string[]) => has(roles, "MERCHANT", "AGENT", "SUPPORT", "ADMIN"),
 };
 
-/** Rôles M6 pour le contrôle d'accès des pages /exchanges (middleware). */
+/** Rôles qui ouvrent les pages échanges. */
 export const EXCHANGE_ROLES = ["MERCHANT", "AGENT", "LOGISTICS", "SUPPORT", "ADMIN", ...Object.keys(ALIASES)];
 
 // ---- Appels ----
-export class M6Error extends Error {
-  constructor(
-    public status: number,
-    message: string,
-    public errors?: Record<string, string>
-  ) {
-    super(message);
-  }
-}
-
-function parseBody(text: string): unknown {
-  if (!text) return null;
-  try {
-    return JSON.parse(text);
-  } catch {
-    return text;
-  }
-}
-
-/** Appel JSON de l'API M6. Les erreurs RFC 7807 (title / detail / errors) deviennent des M6Error lisibles. */
-export async function m6<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const res = await fetch(`/api/m6/${path.replace(/^\//, "")}`, {
-    cache: "no-store",
-    ...init,
-    headers: { "Content-Type": "application/json", ...init.headers },
-  });
-  const body = parseBody(await res.text());
-  if (!res.ok) {
-    const problem = (typeof body === "object" && body ? body : {}) as {
-      title?: string;
-      detail?: string;
-      errors?: Record<string, string>;
-    };
-    const fields = problem.errors ? Object.entries(problem.errors).map(([f, m]) => `${f} : ${m}`).join(" · ") : "";
-    throw new M6Error(res.status, [problem.detail || problem.title || `HTTP ${res.status}`, fields].filter(Boolean).join(" — "), problem.errors);
-  }
-  return body as T;
-}
+const m6 = <T = unknown>(path: string, init?: RequestInit) => requestJson<T>("m6", path, init);
 
 export const exchanges = {
-  list: (status?: ExchangeStatus | "ALL") => m6<Exchange[]>(`exchanges${status && status !== "ALL" ? `?status=${status}` : ""}`),
+  list: (status?: ExchangeStatus | "ALL") => m6<Exchange[]>(`exchanges${query({ status: status === "ALL" ? undefined : status })}`),
   get: (id: number | string) => m6<Exchange>(`exchanges/${id}`),
-  create: (body: CreateExchange) => m6<Exchange>("exchanges", { method: "POST", body: JSON.stringify(body) }),
+  create: (body: CreateExchange) => m6<Exchange>("exchanges", send("POST", body)),
   inspect: (id: number, body: { itemCondition: ItemCondition; restockEligible: boolean; notes?: string }) =>
-    m6(`exchanges/${id}/inspect`, { method: "POST", body: JSON.stringify(body) }),
-  approve: (id: number, comment?: string) => m6(`exchanges/${id}/approve`, { method: "PUT", body: JSON.stringify({ comment }) }),
-  reject: (id: number, reason: string) => m6(`exchanges/${id}/reject`, { method: "PUT", body: JSON.stringify({ reason }) }),
-  cancel: (id: number, reason?: string) => m6(`exchanges/${id}/cancel`, { method: "PUT", body: JSON.stringify({ reason }) }),
+    m6(`exchanges/${id}/inspect`, send("POST", body)),
+  approve: (id: number, comment?: string) => m6(`exchanges/${id}/approve`, send("PUT", { comment })),
+  reject: (id: number, reason: string) => m6(`exchanges/${id}/reject`, send("PUT", { reason })),
+  cancel: (id: number, reason?: string) => m6(`exchanges/${id}/cancel`, send("PUT", { reason })),
 };

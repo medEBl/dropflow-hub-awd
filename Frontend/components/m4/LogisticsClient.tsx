@@ -1,228 +1,164 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { PackageSearch } from "lucide-react";
-import { RollLabel, useEnter } from "@/components/m2/motion";
-import { EmptyState, PageHeader, SearchInput, Skeleton, timeAgo, Toast, type ToastMsg } from "@/components/m2/ui";
+import { AlertTriangle, ArrowRight, Boxes, PackageCheck, PackageOpen, PackageSearch, Truck, Warehouse } from "lucide-react";
+import { ItemName, useProducts } from "@/components/m1/catalog";
+import LiveFlow from "@/components/ui/LiveFlow";
+import { useLoad } from "@/components/ui/hooks";
+import { EmptyState, ErrorBanner, Live, PageHeader, Pager, plural, rowLink, SearchInput, Segments, TableSkeleton, timeAgo, tnd, Toast, type ToastMsg } from "@/components/ui/kit";
+import { useEnter } from "@/components/ui/motion";
 import { ACTION_LABEL, can, INCIDENTS, logistics, nextAction, PIPELINE, STATUS_META, type Parcel, type ParcelStatus } from "@/lib/m4";
+import type { CurrentUser } from "@/lib/roles";
 import ActionDialog from "./ActionDialog";
-import { ItemLine, LoadError, Pager, ParcelStatusBadge, tnd } from "./ui";
+import { origin, ParcelStatusBadge } from "./ui";
 
 const PAGE_SIZE = 20;
+const ICON: Record<string, typeof Truck> = { TO_COLLECT: Warehouse, COLLECTED: PackageOpen, PACKED: Boxes, IN_TRANSIT: Truck, DELIVERED: PackageCheck };
 type Filter = "ALL" | "INCIDENTS" | ParcelStatus;
+const FILTERS: Filter[] = ["ALL", ...PIPELINE, "INCIDENTS"];
+const inFilter = (p: Parcel, f: Filter) => f === "ALL" || (f === "INCIDENTS" ? INCIDENTS.includes(p.status) : p.status === f);
 
-const STOPS: { id: Filter; label: string; color: string; statuses: ParcelStatus[] }[] = [
-  ...PIPELINE.map((s) => ({ id: s, label: STATUS_META[s].label, color: STATUS_META[s].color, statuses: [s] })),
-  { id: "INCIDENTS", label: "Incidents", color: "var(--df-coral)", statuses: INCIDENTS },
-];
-
-/** Tous les colis : le parcours en haut (compte par étape, un clic filtre), puis la liste avec la prochaine action. */
-export default function LogisticsClient({ roles }: { roles: string[] }) {
+/** Tous les colis : le parcours en direct, puis la liste avec la prochaine étape à faire. */
+export default function LogisticsClient({ user }: { user: CurrentUser }) {
   const router = useRouter();
-  const [items, setItems] = useState<Parcel[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const canAct = can.act(user.roles);
+  const { data, error, reload } = useLoad(logistics.parcels, { every: 10000 });
   const [filter, setFilter] = useState<Filter>("ALL");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const [acting, setActing] = useState<Parcel | null>(null);
   const [toast, setToast] = useState<ToastMsg>(null);
-  const closeToast = useCallback(() => setToast(null), []);
-
-  const load = useCallback(async () => {
-    try {
-      setItems(await logistics.parcels());
-      setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Erreur inattendue");
-    }
-  }, []);
-
-  useEffect(() => {
-    load();
-    const timer = setInterval(load, 10000);
-    return () => clearInterval(timer);
-  }, [load]);
+  const root = useEnter<HTMLDivElement>();
+  useEffect(() => setPage(1), [filter, query]);
 
   const visible = useMemo(() => {
-    const statuses = STOPS.find((s) => s.id === filter)?.statuses;
     const q = query.trim().toLowerCase();
-    return (items ?? []).filter((p) => {
-      if (statuses && !statuses.includes(p.status)) return false;
-      if (!q) return true;
-      return [p.id, p.orderId, p.trackingNumber, p.merchantId, p.carrierName, ...p.items.flatMap((i) => [i.sku, i.productId])].some((v) => v != null && String(v).toLowerCase().includes(q));
-    });
-  }, [items, filter, query]);
-
+    return (data ?? [])
+      .filter((p) => inFilter(p, filter) && (!q || [String(p.id), String(p.orderId ?? ""), p.trackingNumber, p.carrierName, ...p.items.map((i) => i.sku)].some((v) => v?.toLowerCase().includes(q))))
+      .sort((a, b) => b.id - a.id);
+  }, [data, filter, query]);
   const pages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
   const current = Math.min(page, pages);
   const shown = visible.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
-  useEffect(() => setPage(1), [filter, query]);
-
-  const carriers = useMemo(() => Array.from(new Set((items ?? []).flatMap((p) => (p.carrierName ? [p.carrierName] : [])))), [items]);
-  const canAct = can.act(roles);
-  const columns = canAct ? 8 : 7;
-  const root = useEnter<HTMLDivElement>();
-  const action = acting ? nextAction(acting.status) : null;
+  const known = useProducts(shown.map((p) => p.items[0]?.productId));
+  const carriers = useMemo(() => Array.from(new Set((data ?? []).flatMap((p) => p.carrierName ?? []))), [data]);
+  const count = (f: Filter) => data && data.filter((p) => inFilter(p, f)).length;
+  const incidents = count("INCIDENTS");
+  const action = acting && nextAction(acting.status);
+  const finish = (kind: "success" | "error") => (text: string) => {
+    setActing(null);
+    setToast({ kind, text });
+    reload();
+  };
 
   return (
-    <div ref={root} className="flex flex-col gap-[2.5em]">
+    <div ref={root} className="flex flex-col gap-7">
       <PageHeader
-        title="Logistique"
-        description={
-          can.allMerchants(roles)
-            ? "Chaque commande confirmée devient un colis : collecte chez le fournisseur, emballage, expédition, livraison."
-            : "Suivez vos colis, de la collecte chez le fournisseur jusqu'à la livraison au client."
-        }
+        icon={Truck}
+        title={can.allMerchants(user.roles) ? "Livraisons" : "Mes livraisons"}
+        description={canAct ? "Collectez chez le fournisseur, emballez, expédiez, livrez." : "Suivez chaque colis, du fournisseur jusqu'au client."}
+        actions={<Live />}
       />
-
-      {error && <LoadError message={error} onRetry={load} />}
-
-      <div data-reveal className="df-card m4-line" role="group" aria-label="Filtrer par étape">
-        {STOPS.map((stop) => (
-          <button
-            key={stop.id}
-            type="button"
-            className="m4-stop"
-            style={{ ["--c" as string]: stop.color }}
-            aria-pressed={filter === stop.id}
-            onClick={() => setFilter((f) => (f === stop.id ? "ALL" : stop.id))}
-          >
-            <span className="m4-stop__count">{items ? items.filter((p) => stop.statuses.includes(p.status)).length : "–"}</span>
-            <span className="m4-stop__label">{stop.label}</span>
-          </button>
-        ))}
-      </div>
-
-      <section className="flex flex-col gap-[1em]" aria-label="Liste des colis">
-        <div className="flex flex-wrap items-center justify-between gap-[0.75em]">
-          <SearchInput value={query} onChange={setQuery} placeholder="Suivi, commande, SKU…" />
-          {filter !== "ALL" && (
-            <button type="button" className="df-textlink !text-[0.875em]" onClick={() => setFilter("ALL")}>
-              Voir tous les colis
-            </button>
-          )}
+      {error && <ErrorBanner message={error} onRetry={reload} />}
+      <section data-reveal className="df-card p-6">
+        <LiveFlow label="Parcours des colis" stops={PIPELINE.map((s) => ({ label: STATUS_META[s].label, icon: ICON[s], count: count(s), color: STATUS_META[s].color }))} />
+      </section>
+      {!!incidents && filter !== "INCIDENTS" && (
+        <button type="button" className="df-note is--warn text-left items-center w-full" onClick={() => setFilter("INCIDENTS")}>
+          <AlertTriangle />
+          <span className="flex-1">
+            <b>{plural(incidents, "colis a un problème", "colis ont un problème")}.</b> Livraison échouée ou produit indisponible.
+          </span>
+          <ArrowRight className="!text-current" />
+        </button>
+      )}
+      <section className="flex flex-col gap-4">
+        <div className="df-toolbar">
+          <SearchInput value={query} onChange={setQuery} placeholder="N° de suivi, commande, article" />
+          <Segments
+            label="Étape"
+            value={filter}
+            onChange={setFilter}
+            options={FILTERS.map((f) => ({ id: f, label: f === "ALL" ? "Tous" : f === "INCIDENTS" ? "Problèmes" : STATUS_META[f].label, count: count(f) ?? undefined }))}
+          />
         </div>
-
         <div className="df-card overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="df-table">
-              <thead>
-                <tr>
-                  <th scope="col">Colis</th>
-                  <th scope="col">Statut</th>
-                  <th scope="col">Origine</th>
-                  <th scope="col">Produits</th>
-                  <th scope="col">Transporteur</th>
-                  <th scope="col">À encaisser</th>
-                  <th scope="col">Créé</th>
-                  {canAct && <th scope="col">Prochaine étape</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {items === null &&
-                  !error &&
-                  Array.from({ length: 5 }).map((_, i) => (
-                    <tr key={i}>
-                      <td colSpan={columns}>
-                        <Skeleton className="h-[1.25em]" />
-                      </td>
-                    </tr>
-                  ))}
-
-                {items !== null && shown.length === 0 && (
+          {data && visible.length === 0 ? (
+            <EmptyState
+              icon={PackageSearch}
+              title={data.length ? "Aucun colis ne correspond" : "Aucun colis pour l'instant"}
+              hint={data.length ? "Changez la recherche ou l'étape." : "Un colis est créé dès qu'une commande est confirmée."}
+            />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="df-table">
+                <thead>
                   <tr>
-                    <td colSpan={columns} className="!whitespace-normal">
-                      <EmptyState
-                        icon={PackageSearch}
-                        title={items.length === 0 ? "Aucun colis pour l'instant" : "Aucun colis ne correspond"}
-                        hint={
-                          items.length === 0
-                            ? "Un colis est créé dès qu'une commande est confirmée au call center ou qu'un échange est approuvé."
-                            : "Changez la recherche ou l'étape choisie."
-                        }
-                      />
-                    </td>
+                    <th>Colis</th>
+                    <th>Contenu</th>
+                    <th>Statut</th>
+                    <th>Transporteur</th>
+                    <th>À encaisser</th>
+                    {canAct && <th>Prochaine étape</th>}
                   </tr>
-                )}
-
-                {shown.map((p) => {
-                  const next = nextAction(p.status);
-                  return (
-                    <tr key={p.id} className="is--click" onClick={() => router.push(`/logistics/${p.id}`)}>
-                      <td>
-                        <Link href={`/logistics/${p.id}`} className="m4-idlink df-mono" onClick={(e) => e.stopPropagation()}>
-                          #{p.id}
-                        </Link>
-                        {p.trackingNumber && <div className="df-small df-mono">{p.trackingNumber}</div>}
-                      </td>
-                      <td>
-                        <ParcelStatusBadge status={p.status} />
-                      </td>
-                      <td>
-                        <div>{p.type === "ORDER" ? `Commande #${p.orderId}` : `Échange #${p.exchangeId}`}</div>
-                        <div className="df-small df-mono">{p.merchantId}</div>
-                      </td>
-                      <td>
-                        <ItemLine item={p.items[0]} />
-                        {p.items.length > 1 && (
-                          <div className="df-small">
-                            + {p.items.length - 1} autre{p.items.length > 2 ? "s" : ""} produit{p.items.length > 2 ? "s" : ""}
-                          </div>
-                        )}
-                      </td>
-                      <td>{p.carrierName ?? "—"}</td>
-                      <td className="df-mono">{p.type === "ORDER" ? tnd(p.codAmount) : "—"}</td>
-                      <td className="df-small">{timeAgo(p.createdAt)}</td>
-                      {canAct && (
+                </thead>
+                <tbody>
+                  {!data && !error && <TableSkeleton columns={canAct ? 6 : 5} />}
+                  {shown.map((p) => {
+                    const next = nextAction(p.status);
+                    const first = p.items[0];
+                    return (
+                      <tr key={p.id} {...rowLink(() => router.push(`/logistics/${p.id}`))}>
                         <td>
-                          {next ? (
-                            <button
-                              type="button"
-                              className="df-btn is--ghost is--small"
-                              aria-label={`${ACTION_LABEL[next]} le colis #${p.id}`}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setActing(p);
-                              }}
-                            >
-                              <RollLabel>{ACTION_LABEL[next]}</RollLabel>
-                            </button>
-                          ) : (
-                            <span className="df-small">Terminé</span>
-                          )}
+                          <b>#{p.id}</b>
+                          <p className="df-small">
+                            {origin(p)}, {timeAgo(p.createdAt)}
+                          </p>
                         </td>
-                      )}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          <Pager page={current} pages={pages} total={visible.length} onPage={setPage} />
+                        <td data-label="Contenu" className="max-w-[18rem]">
+                          {first ? <ItemName product={known.get(first.productId ?? "")} sku={first.sku} fallback={first.productId} /> : "—"}
+                          {p.items.length > 1 && <p className="df-small mt-1">et {plural(p.items.length - 1, "autre article", "autres articles")}</p>}
+                        </td>
+                        <td data-label="Statut">
+                          <ParcelStatusBadge status={p.status} />
+                        </td>
+                        <td data-label="Transporteur">
+                          {p.carrierName ?? "—"}
+                          {p.trackingNumber && <p className="df-small">{p.trackingNumber}</p>}
+                        </td>
+                        <td data-label="À encaisser" className="font-bold">{p.type === "ORDER" ? tnd(p.codAmount) : "Rien"}</td>
+                        {canAct && (
+                          <td data-label="Prochaine étape">
+                            {next ? (
+                              <button
+                                type="button"
+                                className="df-btn is--small"
+                                aria-label={`${ACTION_LABEL[next]} le colis ${p.id}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setActing(p);
+                                }}
+                              >
+                                {ACTION_LABEL[next]}
+                              </button>
+                            ) : (
+                              <span className="df-small">Terminé</span>
+                            )}
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {pages > 1 && <Pager page={current} pages={pages} total={`${visible.length} colis`} onPage={setPage} />}
         </div>
       </section>
-
-      {acting && action && (
-        <ActionDialog
-          parcel={acting}
-          action={action}
-          carriers={carriers}
-          onClose={() => setActing(null)}
-          onDone={(text) => {
-            setActing(null);
-            setToast({ kind: "success", text });
-            load();
-          }}
-          onStale={(text) => {
-            setActing(null);
-            setToast({ kind: "error", text });
-            load();
-          }}
-        />
-      )}
-      <Toast toast={toast} onClose={closeToast} />
+      {acting && action && <ActionDialog parcel={acting} action={action} carriers={carriers} onClose={() => setActing(null)} onDone={finish("success")} onStale={finish("error")} />}
+      <Toast toast={toast} onClose={() => setToast(null)} />
     </div>
   );
 }

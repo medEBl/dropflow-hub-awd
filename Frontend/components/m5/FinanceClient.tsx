@@ -1,33 +1,27 @@
 "use client";
 
+import { Wallet } from "lucide-react";
+import { PageHeader } from "@/components/ui/kit";
+import { useEnter } from "@/components/ui/motion";
 import { MERCHANT_ROLES, STAFF_ROLES, SUPPLIER_ROLES } from "@/lib/m5";
+import { hasRole, type CurrentUser } from "@/lib/roles";
 import OwnerFinance from "./OwnerFinance";
 import StaffFinance from "./StaffFinance";
 
-export default function FinanceClient({
-  roles,
-  merchantId,
-  supplierId,
-}: {
-  roles: string[];
-  merchantId?: string;
-  supplierId?: string;
-}) {
-  const has = (allowed: string[]) => roles.some((role) => allowed.includes(role));
-
+/** L'argent, selon le compte : portefeuille du vendeur ou du fournisseur, vue d'ensemble pour l'équipe. */
+export default function FinanceClient({ user }: { user: CurrentUser }) {
+  const staff = hasRole(user.roles, ...STAFF_ROLES);
+  const root = useEnter<HTMLDivElement>();
   return (
-    <div className="space-y-6">
-      <section className="rounded-2xl border border-slate-700 bg-slate-800/80 p-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-300">M5 · Transaction Service</p>
-        <h1 className="mt-2 text-2xl font-bold text-white">Finances</h1>
-        <p className="mt-2 max-w-2xl text-sm text-slate-300">
-          Chaque commande livrée est répartie entre le fournisseur, la plateforme et le marchand.
-        </p>
-      </section>
-
-      {has(STAFF_ROLES) && <StaffFinance />}
-      {has(MERCHANT_ROLES) && merchantId && <OwnerFinance kind="merchant" ownerId={merchantId} />}
-      {has(SUPPLIER_ROLES) && supplierId && <OwnerFinance kind="supplier" ownerId={supplierId} />}
+    <div ref={root} className="flex flex-col gap-7">
+      <PageHeader
+        icon={Wallet}
+        title={staff ? "Finances" : "Mon portefeuille"}
+        description={staff ? "Chaque commande livrée est partagée entre le fournisseur, la plateforme et le vendeur." : "Vos gains arrivent automatiquement dès qu'une commande est livrée."}
+      />
+      {staff && <StaffFinance />}
+      {hasRole(user.roles, ...MERCHANT_ROLES) && <OwnerFinance kind="merchant" ownerId={user.merchantId} name={user.name} />}
+      {hasRole(user.roles, ...SUPPLIER_ROLES) && <OwnerFinance kind="supplier" ownerId={user.supplierId} name={user.name} />}
     </div>
   );
 }

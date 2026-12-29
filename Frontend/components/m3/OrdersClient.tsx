@@ -1,322 +1,166 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowDown, ArrowUp, ReceiptText, Plus, Search, SlidersHorizontal, X } from "lucide-react";
-import { RollLabel, useEnter } from "@/components/m2/motion";
-import { ArrowChip, EmptyState, PageHeader, Skeleton, timeAgo } from "@/components/m2/ui";
+import { CheckCircle2, Flag, PhoneCall, PhoneForwarded, Plus, ShoppingBag, XCircle } from "lucide-react";
+import { ItemName, useProducts } from "@/components/m1/catalog";
+import { useLoad } from "@/components/ui/hooks";
+import { EmptyState, ErrorBanner, Live, PageHeader, Pager, plural, rowLink, SearchInput, StatCard, TableSkeleton, timeAgo, tnd, Toast, type ToastMsg } from "@/components/ui/kit";
+import { useEnter } from "@/components/ui/motion";
+import { PersonName } from "@/components/ui/people";
 import { can, orders, STATUS_META, STATUSES, type Order, type OrderStatus } from "@/lib/m3";
+import type { CurrentUser } from "@/lib/roles";
 import CreateOrderDialog from "./CreateOrderDialog";
-import { Field, LoadError, OrderStatusBadge, Pager, tnd } from "./ui";
+import { OrderStatusBadge, sourceLabel } from "./ui";
 
 const PAGE_SIZE = 20;
+const ICON: Record<OrderStatus, typeof Flag> = { PENDING_CALL: PhoneCall, TO_CALL_BACK: PhoneForwarded, CONFIRMED: CheckCircle2, CANCELLED: XCircle, CLOSED: Flag };
 type SortKey = "createdAt" | "totalAmount";
 
-/**
- * Liste des commandes (modèle « List / Index ») : recherche, un seul bouton Filtres (statut, marchand)
- * avec pastilles retirables, tableau encadré trié par date, pagination, création.
- */
-/** ownMerchantId : rempli pour un marchand seul (M3 ne lui renvoie que ses commandes) ; absent pour le personnel. */
-export default function OrdersClient({ roles, ownMerchantId }: { roles: string[]; ownMerchantId?: string }) {
+const matches = (o: Order, q: string) =>
+  [String(o.id), o.externalId, o.merchantId, o.customer?.fullName, o.customer?.phone, o.customer?.city, ...o.items.map((i) => i.variantSku)].some((v) => v?.toLowerCase().includes(q));
+
+/** Toutes les commandes : un compteur par statut (un clic filtre), recherche, tri, puis la liste. */
+export default function OrdersClient({ user }: { user: CurrentUser }) {
   const router = useRouter();
-  const [items, setItems] = useState<Order[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
+  const staff = can.allMerchants(user.roles);
+  const { data, error, reload } = useLoad(() => orders.list(undefined, staff ? undefined : user.merchantId), { every: 10000 });
   const [status, setStatus] = useState<OrderStatus | "ALL">("ALL");
-  const [merchant, setMerchant] = useState("");
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "createdAt", desc: true });
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<{ key: SortKey; asc: boolean }>({ key: "createdAt", asc: false });
   const [page, setPage] = useState(1);
   const [creating, setCreating] = useState(false);
-  const search = useRef<HTMLInputElement>(null);
-
-  const load = useCallback(async () => {
-    try {
-      setItems(await orders.list());
-      setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Erreur inattendue");
-    }
-  }, []);
-
-  useEffect(() => {
-    load();
-    const timer = setInterval(load, 10000);
-    return () => clearInterval(timer);
-  }, [load]);
-
-  // « / » place le curseur dans la recherche (sauf pendant une saisie)
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const typing = e.target instanceof HTMLElement && ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName);
-      if (e.key === "/" && !typing) {
-        e.preventDefault();
-        search.current?.focus();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
-  const counts = useMemo(() => {
-    const c = Object.fromEntries(STATUSES.map((s) => [s, 0])) as Record<OrderStatus, number>;
-    items?.forEach((o) => (c[o.status] += 1));
-    return c;
-  }, [items]);
+  const [toast, setToast] = useState<ToastMsg>(null);
+  const root = useEnter<HTMLDivElement>();
+  useEffect(() => setPage(1), [status, query]);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const m = merchant.trim().toLowerCase();
-    const rows = (items ?? []).filter((o) => {
-      if (status !== "ALL" && o.status !== status) return false;
-      if (m && !o.merchantId.toLowerCase().includes(m)) return false;
-      if (!q) return true;
-      const haystack = [
-        String(o.id),
-        o.externalId,
-        o.merchantId,
-        o.customer?.fullName ?? "",
-        o.customer?.phone ?? "",
-        ...o.items.flatMap((i) => [i.productId, i.variantSku ?? ""]),
-      ];
-      return haystack.some((v) => v.toLowerCase().includes(q));
-    });
     const value = (o: Order) => (sort.key === "createdAt" ? new Date(o.createdAt).getTime() : o.totalAmount);
-    return rows.sort((a, b) => (sort.desc ? value(b) - value(a) : value(a) - value(b)));
-  }, [items, query, status, merchant, sort]);
-
+    return (data ?? []).filter((o) => (status === "ALL" || o.status === status) && (!q || matches(o, q))).sort((a, b) => (value(a) - value(b)) * (sort.asc ? 1 : -1));
+  }, [data, status, query, sort]);
   const pages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
   const current = Math.min(page, pages);
   const shown = visible.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
-  useEffect(() => setPage(1), [query, status, merchant]);
+  const known = useProducts(shown.map((o) => o.items[0]?.productId));
+  const columns = staff ? 6 : 5;
 
-  const activeFilters = (status !== "ALL" ? 1 : 0) + (merchant.trim() ? 1 : 0);
-  const toggleSort = (key: SortKey) => setSort((s) => (s.key === key ? { key, desc: !s.desc } : { key, desc: true }));
-  const open = (id: number) => router.push(`/orders/${id}`);
-  const root = useEnter<HTMLDivElement>();
+  const sortHead = (key: SortKey, label: string) => (
+    <th aria-sort={sort.key === key ? (sort.asc ? "ascending" : "descending") : "none"}>
+      <button type="button" className="df-sort" onClick={() => setSort((s) => ({ key, asc: s.key === key ? !s.asc : false }))}>
+        {label} <span aria-hidden>{sort.key === key ? (sort.asc ? "↑" : "↓") : "↕"}</span>
+      </button>
+    </th>
+  );
+  const create = (
+    <button type="button" onClick={() => setCreating(true)} className="df-btn is--primary">
+      <Plus className="df-btn__icon" /> Nouvelle commande
+    </button>
+  );
 
   return (
-    <div ref={root} className="flex flex-col gap-[2.5em]">
+    <div ref={root} className="flex flex-col gap-7">
       <PageHeader
-        eyebrow="M3 · Commandes & Call center"
-        title="Commandes"
-        description="Toutes les commandes reçues : importées des boutiques par M2 ou saisies à la main, puis confirmées par téléphone avant la livraison."
-        actions={
-          can.create(roles) ? (
-            <button onClick={() => setCreating(true)} className="df-btn is--primary" data-magnetic>
-              <Plus className="df-btn__icon" />
-              <RollLabel>Nouvelle commande</RollLabel>
-            </button>
-          ) : undefined
-        }
+        icon={ShoppingBag}
+        title={staff ? "Commandes" : "Mes commandes"}
+        description="Chaque commande est confirmée par téléphone avant d'être préparée et livrée."
+        actions={can.create(user.roles) ? create : undefined}
       />
-
-      {error && <LoadError message={error} onRetry={load} />}
-
-      <section className="flex flex-col gap-[1em]" aria-label="Liste des commandes">
-        {/* Barre d'outils : recherche + un seul bouton Filtres */}
-        <div className="flex flex-col sm:flex-row sm:items-end gap-[0.75em]">
-          <div className="flex flex-col gap-[0.5em] w-full sm:w-[24em]">
-            <label htmlFor="m3-search" className="df-label !mb-0">
-              Rechercher <span className="normal-case tracking-normal">(touche /)</span>
-            </label>
-            <div className="relative">
-              <Search className="absolute left-[0.875em] top-1/2 -translate-y-1/2 w-[1em] h-[1em] text-[var(--df-muted)] pointer-events-none" />
-              <input
-                id="m3-search"
-                ref={search}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="N°, client, téléphone, produit, SKU…"
-                className="df-input is--search"
-              />
-              {query && (
-                <button onClick={() => setQuery("")} className="absolute right-[0.5em] top-1/2 -translate-y-1/2 p-[0.25em] text-[var(--df-muted)] hover:text-[var(--df-text)]" aria-label="Effacer la recherche">
-                  <X className="w-[0.875em] h-[0.875em]" />
-                </button>
-              )}
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setFiltersOpen((o) => !o)}
-            aria-expanded={filtersOpen}
-            aria-controls="m3-filters"
-            className="df-btn is--ghost h-[2.75em]"
-          >
-            <SlidersHorizontal className="df-btn__icon" />
-            <RollLabel>Filtres</RollLabel>
-            {activeFilters > 0 && <span className="m3-badge">{activeFilters}</span>}
-          </button>
-        </div>
-
-        {filtersOpen && (
-          <div id="m3-filters" className="df-card m3-filters">
-            <Field label="Statut" id="m3-filter-status">
-              <select id="m3-filter-status" value={status} onChange={(e) => setStatus(e.target.value as OrderStatus | "ALL")} className="df-input m3-select">
-                <option value="ALL">Tous les statuts ({items?.length ?? 0})</option>
-                {STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {STATUS_META[s].label} ({counts[s]})
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Marchand" id="m3-filter-merchant">
-              <input id="m3-filter-merchant" value={merchant} onChange={(e) => setMerchant(e.target.value)} placeholder="mrc_007" className="df-input df-mono" />
-            </Field>
-          </div>
-        )}
-
-        {activeFilters > 0 && (
-          <div className="flex flex-wrap items-center gap-[0.5em]">
+      <div className="df-stats">
+        {STATUSES.map((s) => (
+          <StatCard
+            key={s}
+            label={STATUS_META[s].label}
+            value={data && data.filter((o) => o.status === s).length}
+            icon={ICON[s]}
+            color={STATUS_META[s].color}
+            active={status === s}
+            onClick={() => setStatus(status === s ? "ALL" : s)}
+          />
+        ))}
+      </div>
+      {error && <ErrorBanner message={error} onRetry={reload} />}
+      <section className="flex flex-col gap-4">
+        <div className="df-toolbar">
+          <SearchInput value={query} onChange={setQuery} placeholder="Client, téléphone, n° de commande" />
+          <div className="flex items-center gap-4">
             {status !== "ALL" && (
-              <span className="m3-chip">
-                Statut : {STATUS_META[status].label}
-                <button type="button" onClick={() => setStatus("ALL")} aria-label="Retirer le filtre statut">
-                  <X className="w-[0.75em] h-[0.75em]" />
-                </button>
-              </span>
+              <button type="button" className="df-textlink" onClick={() => setStatus("ALL")}>
+                Voir toutes les commandes
+              </button>
             )}
-            {merchant.trim() && (
-              <span className="m3-chip">
-                Marchand : <span className="df-mono">{merchant.trim()}</span>
-                <button type="button" onClick={() => setMerchant("")} aria-label="Retirer le filtre marchand">
-                  <X className="w-[0.75em] h-[0.75em]" />
-                </button>
-              </span>
-            )}
-            <button
-              type="button"
-              className="df-textlink !text-[0.8125em]"
-              onClick={() => {
-                setStatus("ALL");
-                setMerchant("");
-              }}
-            >
-              Tout effacer
-            </button>
+            <Live />
           </div>
-        )}
-
-        {/* Tableau toujours encadré : chargement et liste vide restent dans le cadre */}
-        <div className="df-card m3-list overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="df-table">
-              <thead>
-                <tr>
-                  <th scope="col">Commande</th>
-                  <th scope="col">Statut</th>
-                  <th scope="col">Client</th>
-                  <th scope="col">Marchand</th>
-                  <th scope="col">Articles</th>
-                  <th scope="col" aria-sort={sort.key === "totalAmount" ? (sort.desc ? "descending" : "ascending") : "none"}>
-                    <button type="button" className="m3-sort" aria-pressed={sort.key === "totalAmount"} onClick={() => toggleSort("totalAmount")}>
-                      Total {sort.key === "totalAmount" && (sort.desc ? <ArrowDown className="w-[1.2em] h-[1.2em]" /> : <ArrowUp className="w-[1.2em] h-[1.2em]" />)}
-                    </button>
-                  </th>
-                  <th scope="col">Agent</th>
-                  <th scope="col" aria-sort={sort.key === "createdAt" ? (sort.desc ? "descending" : "ascending") : "none"}>
-                    <button type="button" className="m3-sort" aria-pressed={sort.key === "createdAt"} onClick={() => toggleSort("createdAt")}>
-                      Reçue {sort.key === "createdAt" && (sort.desc ? <ArrowDown className="w-[1.2em] h-[1.2em]" /> : <ArrowUp className="w-[1.2em] h-[1.2em]" />)}
-                    </button>
-                  </th>
-                  <th scope="col">
-                    <span className="sr-only">Ouvrir</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {items === null && !error &&
-                  Array.from({ length: 5 }).map((_, i) => (
-                    <tr key={`sk-${i}`}>
-                      <td colSpan={9}>
-                        <Skeleton className="h-[1.25em]" />
+        </div>
+        <div className="df-card overflow-hidden">
+          {data && visible.length === 0 ? (
+            <EmptyState
+              icon={ShoppingBag}
+              title={data.length ? "Aucune commande ne correspond" : "Aucune commande pour l'instant"}
+              hint={data.length ? "Changez la recherche ou le statut." : "Les commandes de vos boutiques arriveront ici. Vous pouvez aussi en saisir une à la main."}
+              action={!data.length && can.create(user.roles) ? create : undefined}
+            />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="df-table">
+                <thead>
+                  <tr>
+                    {sortHead("createdAt", "Commande")}
+                    <th>Client</th>
+                    <th>Articles</th>
+                    <th>Statut</th>
+                    {staff && <th>Vendeur</th>}
+                    {sortHead("totalAmount", "Total")}
+                  </tr>
+                </thead>
+                <tbody>
+                  {!data && !error && <TableSkeleton columns={columns} />}
+                  {shown.map((o) => (
+                    <tr key={o.id} {...rowLink(() => router.push(`/orders/${o.id}`))}>
+                      <td>
+                        <b>#{o.id}</b>
+                        <p className="df-small">
+                          {timeAgo(o.createdAt)}, {sourceLabel(o.source)}
+                        </p>
                       </td>
+                      <td data-label="Client">
+                        <b>{o.customer?.fullName ?? "—"}</b>
+                        <p className="df-small">{[o.customer?.phone, o.customer?.city].filter(Boolean).join(", ")}</p>
+                      </td>
+                      <td data-label="Articles" className="max-w-[18rem]">
+                        {o.items[0] ? <ItemName product={known.get(o.items[0].productId)} sku={o.items[0].variantSku} fallback={o.items[0].productId} /> : "—"}
+                        {o.items.length > 1 && <p className="df-small mt-1">et {plural(o.items.length - 1, "autre article", "autres articles")}</p>}
+                      </td>
+                      <td data-label="Statut">
+                        <OrderStatusBadge status={o.status} />
+                      </td>
+                      {staff && (
+                        <td data-label="Vendeur">
+                          <PersonName id={o.merchantId} />
+                        </td>
+                      )}
+                      <td data-label="Total" className="font-bold">{tnd(o.totalAmount)}</td>
                     </tr>
                   ))}
-
-                {items !== null && shown.length === 0 && (
-                  <tr>
-                    <td colSpan={9} className="!whitespace-normal">
-                      <EmptyState
-                        icon={ReceiptText}
-                        title={items.length === 0 ? "Aucune commande pour l'instant" : "Aucune commande ne correspond"}
-                        hint={
-                          items.length === 0
-                            ? "Les commandes arrivent quand M2 importe une boutique, ou quand on en saisit une."
-                            : "Changez la recherche ou retirez un filtre."
-                        }
-                        action={
-                          items.length === 0 && can.create(roles) ? (
-                            <button onClick={() => setCreating(true)} className="df-btn is--primary is--small">
-                              <Plus className="df-btn__icon" />
-                              <RollLabel>Saisir une commande</RollLabel>
-                            </button>
-                          ) : undefined
-                        }
-                      />
-                    </td>
-                  </tr>
-                )}
-
-                {shown.map((o) => (
-                  <tr
-                    key={o.id}
-                    className="is--click"
-                    tabIndex={0}
-                    onClick={() => open(o.id)}
-                    onKeyDown={(ev) => ev.key === "Enter" && open(o.id)}
-                  >
-                    <td>
-                      <Link href={`/orders/${o.id}`} className="m3-idlink df-mono" onClick={(e) => e.stopPropagation()}>
-                        #{o.id}
-                      </Link>
-                      <div className="df-small df-mono">{o.source}</div>
-                    </td>
-                    <td>
-                      <OrderStatusBadge status={o.status} />
-                    </td>
-                    <td>
-                      <div>{o.customer?.fullName ?? "—"}</div>
-                      <div className="df-small df-mono">{o.customer?.phone}</div>
-                    </td>
-                    <td className="df-mono">{o.merchantId}</td>
-                    <td>
-                      <span className="df-mono">{o.items.reduce((n, i) => n + i.quantity, 0)}</span>
-                      <span className="df-small">
-                        {" "}
-                        pièce{o.items.reduce((n, i) => n + i.quantity, 0) > 1 ? "s" : ""} · {o.items.length} réf.
-                      </span>
-                    </td>
-                    <td className="df-mono">{tnd(o.totalAmount)}</td>
-                    <td className="df-small">{o.assignedAgentId ?? "—"}</td>
-                    <td className="df-small">{timeAgo(o.createdAt)}</td>
-                    <td>
-                      <span className="df-table__go inline-block">
-                        <ArrowChip />
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <Pager page={current} pages={pages} total={visible.length} onPage={setPage} />
+                </tbody>
+              </table>
+            </div>
+          )}
+          {pages > 1 && <Pager page={current} pages={pages} total={plural(visible.length, "commande")} onPage={setPage} />}
         </div>
       </section>
-
       {creating && (
         <CreateOrderDialog
-          ownMerchantId={ownMerchantId}
+          ownMerchantId={staff ? undefined : user.merchantId}
           onClose={() => setCreating(false)}
-          onCreated={(created) => {
+          onCreated={(o) => {
             setCreating(false);
-            router.push(`/orders/${created.id}`);
+            setToast({ kind: "success", text: `Commande #${o.id} créée : le client va être appelé` });
+            reload();
           }}
         />
       )}
+      <Toast toast={toast} onClose={() => setToast(null)} />
     </div>
   );
 }

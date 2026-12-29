@@ -1,8 +1,9 @@
-/**
- * Client de l'API de M7 — support-service (contrat : Documentation/contracts/m7.md).
- * Les appels passent par /api/m7/** (route Next.js) qui ajoute le jeton Keycloak côté serveur.
- */
-import { normalizeRoles, STATUS_META, type ExchangeStatus } from "./m6";
+/** Demandes de conseil et activité de la plateforme. */
+import { query, requestJson, send } from "./http";
+import { reasonText } from "./m2";
+import { STATUS_META as ORDER_META } from "./m3";
+import { STATUS_META as PARCEL_META } from "./m4";
+import { normalizeRoles, STATUS_META as EXCHANGE_META } from "./m6";
 
 // ---- Tickets de conseil marketing ----
 export type TicketStatus = "OPEN" | "ANSWERED" | "CLOSED";
@@ -32,7 +33,7 @@ export interface Ticket {
 }
 
 export interface CreateTicket {
-  /** Obligatoire pour un administrateur ; ignoré pour un marchand (pris dans son jeton). */
+  /** Obligatoire pour un administrateur ; ignoré pour un vendeur. */
   merchantId?: string;
   platform: AdPlatform;
   subject: string;
@@ -96,45 +97,46 @@ export interface EventStats {
 
 export const SOURCE_LABEL: Record<EventSource, string> = {
   M1: "Produits",
-  M2: "Intégrations",
+  M2: "Boutiques",
   M3: "Commandes",
-  M4: "Logistique",
-  M5: "Transactions",
+  M4: "Livraisons",
+  M5: "Finances",
   M6: "Échanges",
 };
 
-/** Noms lisibles des événements ; un type inconnu s'affiche tel quel. */
+/** Noms lisibles des événements. */
 const EVENT_LABEL: Record<string, string> = {
-  STOCK_LOW_ALERT: "Stock bas",
-  WEBHOOK_RECEIVED: "Webhook reçu",
+  STOCK_LOW_ALERT: "Stock faible",
+  WEBHOOK_RECEIVED: "Commande reçue d'une boutique",
   EXTERNAL_ORDER_IMPORTED: "Commande importée",
-  WEBHOOK_SYNC_FAILED: "Import échoué",
+  WEBHOOK_SYNC_FAILED: "Import de commande échoué",
   ORDER_CONFIRMED: "Commande confirmée",
   ORDER_CANCELLED: "Commande annulée",
   PARCEL_DELIVERED: "Colis livré",
   SHIPMENT_STATUS_UPDATED: "Suivi du colis",
   EXCHANGE_LOGGED: "Échange mis à jour",
 };
-export const eventLabel = (type: string) => EVENT_LABEL[type] ?? type;
+export const eventLabel = (type: string) => EVENT_LABEL[type] ?? "Mise à jour";
 
-/** De quoi il s'agit, en une ligne : commande, marchand, article, statut, motif. */
-export function eventSummary({ orderId, merchantId, payload }: SystemEvent): string {
+const STATUS_LABEL: Record<string, string> = Object.fromEntries(
+  [EXCHANGE_META, PARCEL_META, ORDER_META].flatMap((metas) => Object.entries(metas).map(([status, meta]) => [status, meta.label]))
+);
+
+/** De quoi il s'agit, en une ligne : commande, article, stock restant, statut, raison. */
+export function eventSummary({ source, orderId, payload }: SystemEvent): string {
   const text = (field: string) => (typeof payload[field] === "string" ? (payload[field] as string) : "");
-  const status = text("status");
   return [
-    orderId && `Commande ${orderId}`,
-    merchantId,
+    orderId ? `commande #${orderId}` : text("externalOrderId") && `commande ${text("externalOrderId")} de la boutique`,
     text("variantSku"),
-    typeof payload.remainingSharedStock === "number" && `reste ${payload.remainingSharedStock}`,
-    text("externalOrderId") && `n° boutique ${text("externalOrderId")}`,
-    STATUS_META[status as ExchangeStatus]?.label ?? status,
-    text("reason"),
+    typeof payload.remainingSharedStock === "number" && `reste ${payload.remainingSharedStock} en stock`,
+    STATUS_LABEL[text("status")]?.toLowerCase(),
+    source === "M2" ? reasonText(text("reason")) : text("reason"),
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 }
 
-// ---- Rôles (mêmes règles que le backend M7, section 1 du contrat) ----
+// ---- Rôles (mêmes règles que le service) ----
 const has = (roles: string[], ...wanted: string[]) => normalizeRoles(roles).some((r) => wanted.includes(r));
 
 export const can = {
@@ -147,39 +149,7 @@ export const can = {
 };
 
 // ---- Appels ----
-export class M7Error extends Error {
-  constructor(
-    public status: number,
-    message: string
-  ) {
-    super(message);
-  }
-}
-
-/** Appel JSON de l'API M7. Les erreurs RFC 7807 (title / detail / errors) deviennent des M7Error lisibles. */
-async function m7<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const res = await fetch(`/api/m7/${path}`, {
-    cache: "no-store",
-    ...init,
-    headers: { "Content-Type": "application/json", ...init.headers },
-  });
-  const text = await res.text();
-  let body: unknown = null;
-  try {
-    body = text ? JSON.parse(text) : null;
-  } catch {
-    /* réponse non JSON (page d'erreur d'un proxy) : seul le code HTTP est utile */
-  }
-  if (!res.ok) {
-    const problem = (body ?? {}) as { title?: string; detail?: string; errors?: Record<string, string> };
-    const fields = Object.entries(problem.errors ?? {}).map(([field, message]) => `${field} : ${message}`);
-    const fallback = res.status === 503 ? "M7 ne répond pas. Le service est-il démarré ?" : `HTTP ${res.status}`;
-    throw new M7Error(res.status, [problem.detail || problem.title || fallback, fields.join(" · ")].filter(Boolean).join(" — "));
-  }
-  return body as T;
-}
-
-const send = (method: "POST" | "PUT", body?: unknown): RequestInit => ({ method, body: body === undefined ? undefined : JSON.stringify(body) });
+const m7 = <T>(path: string, init?: RequestInit) => requestJson<T>("m7", path, init);
 
 export const tickets = {
   list: () => m7<Ticket[]>("support/tickets"),
@@ -198,10 +168,6 @@ export interface EventFilters {
 }
 
 export const events = {
-  list: (filters: EventFilters) => {
-    const query = new URLSearchParams();
-    Object.entries(filters).forEach(([key, value]) => value !== undefined && value !== "" && query.set(key, String(value)));
-    return m7<EventPage>(`events?${query}`);
-  },
+  list: (filters: EventFilters) => m7<EventPage>(`events${query({ ...filters })}`),
   stats: () => m7<EventStats>("events/stats"),
 };

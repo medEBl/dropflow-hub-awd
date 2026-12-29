@@ -1,497 +1,447 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
-import { Archive, ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight, FileEdit, Pencil, Plus, ScanSearch, ShoppingBasket, Undo2, Warehouse, X } from "lucide-react";
-import { RollLabel, useEnter } from "@/components/m2/motion";
-import { dateTime, ErrorBanner, Skeleton, Toast, type ToastMsg } from "@/components/m2/ui";
-import {
-  can,
-  M1Error,
-  MOVEMENT_META,
-  products,
-  stockLevel,
-  type Movement,
-  type Page,
-  type Product,
-  type ProductStatus,
-  type Reservation,
-  type Variant,
-} from "@/lib/m1";
+import { useEffect, useState } from "react";
+import { Archive, Boxes, FileEdit, Pencil, Plus, ScanSearch, ShoppingBasket, Store, Undo2, Warehouse } from "lucide-react";
+import { useLoad } from "@/components/ui/hooks";
+import { ConfirmDialog, dateTime, EmptyState, ErrorBanner, Field, messageOf, money, Note, PageHeader, Pager, Pill, plural, Skeleton, TableSkeleton, Toast, type ToastMsg } from "@/components/ui/kit";
+import { CountUp, useEnter } from "@/components/ui/motion";
+import ProfitCalculator from "@/components/ui/ProfitCalculator";
+import { can, MOVEMENT_META, priceRange, products, RESERVATION_META, stockLevel, totalAvailable, type Product, type ProductStatus, type Reservation, type Variant } from "@/lib/m1";
+import { ApiError } from "@/lib/http";
+import type { CurrentUser } from "@/lib/roles";
 import { AddVariantDialog, EditProductDialog, EditVariantDialog, ReserveDialog, StockDialog } from "./Dialogs";
-import { Attrs, MovementBadge, ProductImage, ProductStatusBadge, ReservationBadge, StockBadge, StockBar } from "./ui";
+import { Attrs, ProductImage, ProductStatusBadge, StockBadge, StockBar, variantLabel } from "./ui";
 
-type Dialog =
-  | { type: "edit" }
-  | { type: "addVariant" }
-  | { type: "editVariant"; variant: Variant }
-  | { type: "restock"; variant: Variant }
-  | { type: "set"; variant: Variant }
-  | { type: "reserve"; variant: Variant }
-  | null;
+type Open = { type: "edit" | "addVariant" } | { type: "editVariant" | "restock" | "set" | "reserve"; variant: Variant } | null;
 
-const money = (n: number, currency: string) => `${n.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 3 })} ${currency}`;
-
-/** Une fiche produit : variantes et stock, statut, réservations, journal des mouvements, selon le rôle. */
-export default function ProductDetail({ id, roles }: { id: string; roles: string[] }) {
-  const manage = can.manage(roles);
-  const reserve = can.reserve(roles);
-  const [product, setProduct] = useState<Product | null>(null);
-  const [error, setError] = useState<string | null>(null);
+/** Fiche produit : photo, prix, variantes et stock, puis ce que le compte peut faire (réserver, ou gérer). */
+export default function ProductDetail({ id, user }: { id: string; user: CurrentUser }) {
+  const manage = can.manage(user.roles);
+  const reserve = can.reserve(user.roles);
+  const { data: product, error, reload } = useLoad(
+    () =>
+      products.get(id).catch((e) => {
+        throw e instanceof ApiError && e.status === 404 ? new Error("Ce produit n'existe pas ou n'est plus en vente.") : e;
+      }),
+    { key: id, every: 15000 }
+  );
   const [toast, setToast] = useState<ToastMsg>(null);
-  const [dialog, setDialog] = useState<Dialog>(null);
+  const [open, setOpen] = useState<Open>(null);
   const [version, setVersion] = useState(0);
-  const [resIds, setResIds] = useState<string[]>([]);
+  const [reservationIds, remember] = useSavedReservations(id);
+  const root = useEnter<HTMLDivElement>();
 
-  const storeKey = `m1:reservations:${id}`;
-  useEffect(() => {
-    try {
-      setResIds(JSON.parse(localStorage.getItem(storeKey) ?? "[]"));
-    } catch {
-      setResIds([]);
-    }
-  }, [storeKey]);
-  const rememberReservation = (reservationId: string) =>
-    setResIds((ids) => {
-      const next = ids.includes(reservationId) ? ids : [reservationId, ...ids].slice(0, 20);
-      try {
-        localStorage.setItem(storeKey, JSON.stringify(next));
-      } catch {
-        /* stockage refusé : la liste reste valable pour cette visite */
-      }
-      return next;
-    });
-
-  const load = useCallback(async () => {
-    try {
-      setProduct(await products.get(id));
-      setError(null);
-    } catch (e) {
-      setError(e instanceof M1Error && e.status === 404 ? "Ce produit n'existe pas, ou il ne vous est pas visible." : e instanceof Error ? e.message : "Erreur inattendue");
-    }
-  }, [id]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  /** Après une action réussie : message, rechargement de la fiche et du journal. */
   const changed = async (text: string) => {
-    setDialog(null);
+    setOpen(null);
     setToast({ kind: "success", text });
     setVersion((v) => v + 1);
-    await load();
+    await reload();
   };
-
-  const act = async (run: () => Promise<unknown>, done: string) => {
+  const setStatus = async (status: ProductStatus, done: string) => {
     try {
-      await run();
+      await products.setStatus(id, status);
       await changed(done);
     } catch (e) {
-      setToast({ kind: "error", text: e instanceof Error ? e.message : "Erreur inattendue" });
+      setToast({ kind: "error", text: messageOf(e) });
     }
   };
+  const close = () => setOpen(null);
 
-  const root = useEnter<HTMLDivElement>();
-  const active = product?.status === "ACTIVE";
+  if (error && !product) return <ErrorBanner message={error} onRetry={reload} />;
+  if (!product)
+    return (
+      <div className="grid lg:grid-cols-[24rem_1fr] gap-6">
+        <Skeleton className="h-[24rem]" />
+        <Skeleton className="h-[24rem]" />
+      </div>
+    );
 
+  const onSale = product.status === "ACTIVE";
   return (
-    <div ref={root} className="flex flex-col gap-[2.5em] pt-[2em]">
-      <Link href="/products" className="df-textlink inline-flex items-center gap-[0.5em] w-fit">
-        <ArrowLeft className="w-[1em] h-[1em]" /> Tout le catalogue
-      </Link>
+    <div ref={root} className="flex flex-col gap-7">
+      <PageHeader
+        title={product.name}
+        description={[product.brand, product.category].filter(Boolean).join(" · ") || undefined}
+        actions={manage ? <ManageButtons status={product.status} onEdit={() => setOpen({ type: "edit" })} onStatus={setStatus} /> : undefined}
+      />
 
-      {error && <ErrorBanner message={error} onRetry={load} />}
-      {!product && !error && <Skeleton className="h-[24em]" />}
+      {product.status === "DRAFT" && <Note tone="warn">Ce produit est un brouillon : vous seul le voyez. Mettez-le en vente pour l&apos;ouvrir aux vendeurs.</Note>}
+      {product.status === "ARCHIVED" && <Note tone="warn">Ce produit est archivé : il n&apos;est plus proposé aux vendeurs.</Note>}
 
-      {product && (
-        <>
-          <header data-reveal className="flex flex-col lg:flex-row lg:items-end justify-between gap-[1.5em]">
-            <div className="flex flex-col gap-[1em] min-w-0">
-              <span className="df-eyebrow is--aqua">Produit · {product.id}</span>
-              <h1 className="df-h-xl">{product.name}</h1>
-              <div className="flex flex-wrap gap-[0.5em]">
-                <ProductStatusBadge status={product.status} />
-                {product.category && <span className="df-pill is--neutral">{product.category}</span>}
-                {product.brand && <span className="df-pill is--neutral">{product.brand}</span>}
+      <div className="grid lg:grid-cols-[22rem_minmax(0,1fr)] gap-6 items-start">
+        <div data-reveal className="df-card p-3">
+          <ProductImage url={product.imageUrl} alt={product.name} size="lg" />
+        </div>
+        <div className="flex flex-col gap-6 min-w-0">
+          <section data-reveal className="df-card p-6 flex flex-col gap-5">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <span className="df-small">Prix de gros</span>
+                <p className="text-3xl font-extrabold tracking-tight">{priceRange(product)}</p>
+              </div>
+              <div className="sm:text-right">
+                <span className="df-small">Disponible maintenant</span>
+                <p className="text-3xl font-extrabold tracking-tight">
+                  <CountUp value={totalAvailable(product)} />
+                </p>
               </div>
             </div>
-            {manage && (
-              <div className="flex flex-wrap gap-[0.5em] shrink-0">
-                <button className="df-btn is--ghost" onClick={() => setDialog({ type: "edit" })}>
-                  <Pencil className="df-btn__icon" />
-                  <RollLabel>Modifier</RollLabel>
-                </button>
-                <StatusButtons status={product.status} onChange={(s, msg) => act(() => products.setStatus(product.id, s), msg)} />
-              </div>
-            )}
-          </header>
-
-          {product.status !== "ACTIVE" && (
-            <p data-reveal className="df-small" style={{ color: "var(--df-amber)" }}>
-              {product.status === "DRAFT"
-                ? "Brouillon : seul son fournisseur le voit. Publiez-le pour l'ouvrir aux marchands."
-                : "Archivé : retiré du catalogue, il ne peut plus être réservé (PRODUCT_NOT_ACTIVE)."}
-            </p>
-          )}
-
-          <section data-reveal className="df-card p-[2em] flex flex-col gap-[1.5em]">
-            <div className="flex items-center justify-between gap-[1em]">
-              <h2 className="df-h-s">Variantes et stock</h2>
-              {manage && (
-                <button className="df-btn is--ghost is--small" onClick={() => setDialog({ type: "addVariant" })}>
-                  <Plus className="df-btn__icon" />
-                  <RollLabel>Ajouter une variante</RollLabel>
-                </button>
-              )}
+            {product.description && <p className="df-p whitespace-pre-line">{product.description}</p>}
+            <div className="flex flex-wrap items-center gap-2">
+              <ProductStatusBadge status={product.status} />
+              <span className="df-attr">{plural(product.variants.length, "variante")}</span>
+              {manage && <span className="df-small">Mis à jour le {dateTime(product.updatedAt)}</span>}
             </div>
-            <div className="overflow-x-auto -mx-[0.5em]">
-              <table className="df-table">
-                <thead>
-                  <tr>
-                    <th>SKU</th>
-                    <th>Attributs</th>
-                    <th>Prix de gros</th>
-                    <th>Stock {manage ? "(dispo / physique)" : "disponible"}</th>
-                    {manage && <th>Réservé</th>}
-                    {manage && <th>Seuil bas</th>}
-                    <th>État</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {product.variants.map((v) => (
-                    <tr key={v.sku}>
-                      <td className="df-mono">{v.sku}</td>
-                      <td>
-                        <Attrs attributes={v.attributes} />
-                      </td>
-                      <td className="df-mono">{money(v.wholesalePrice, product.currency)}</td>
-                      <td>
-                        <StockBar v={v} />
-                      </td>
-                      {manage && <td className="df-mono">{v.reservedStock ?? "—"}</td>}
-                      {manage && <td className="df-mono">{v.lowStockThreshold ?? "—"}</td>}
-                      <td>
-                        <div className="flex flex-wrap items-center gap-[0.375em]">
-                          <StockBadge level={stockLevel(v)} />
-                          {!v.active && <span className="df-pill is--neutral">Inactive</span>}
-                        </div>
-                      </td>
-                      <td>
-                        <div className="m1-actions">
-                          {reserve && (
-                            <button
-                              className="df-btn is--primary is--small"
-                              disabled={!active || !v.active}
-                              title={!active ? "Produit non actif" : !v.active ? "Variante inactive" : "Réserver du stock"}
-                              onClick={() => setDialog({ type: "reserve", variant: v })}
-                            >
-                              <ShoppingBasket className="df-btn__icon" />
-                              <RollLabel>Réserver</RollLabel>
-                            </button>
-                          )}
-                          {manage && (
-                            <>
-                              <button className="df-btn is--ghost is--small" onClick={() => setDialog({ type: "restock", variant: v })}>
-                                <Warehouse className="df-btn__icon" />
-                                <RollLabel>Réappro.</RollLabel>
-                              </button>
-                              <button className="df-btn is--ghost is--small" onClick={() => setDialog({ type: "set", variant: v })}>
-                                <ScanSearch className="df-btn__icon" />
-                                <RollLabel>Inventaire</RollLabel>
-                              </button>
-                              <button className="df-iconbtn" aria-label={`Modifier ${v.sku}`} title="Modifier la variante" onClick={() => setDialog({ type: "editVariant", variant: v })}>
-                                <Pencil className="w-[1em] h-[1em]" />
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {!manage && <p className="df-small">Le stock physique et réservé n&apos;est visible que du fournisseur propriétaire et de l&apos;administrateur ; vous voyez le stock disponible à la réservation.</p>}
           </section>
+          {!manage && reserve && onSale && <ProfitCalculator cost={Math.min(...product.variants.map((v) => v.wholesalePrice))} currency={product.currency} />}
+        </div>
+      </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-[0.75em]">
-            <section data-reveal className="df-card lg:col-span-5 p-[2em] flex flex-col gap-[1.5em]">
-              <h2 className="df-h-s">Informations</h2>
-              {product.imageUrl && <ProductImage url={product.imageUrl} alt={product.name} size="lg" />}
-              <dl className="m1-kv">
-                <dt>Description</dt>
-                <dd>{product.description || "—"}</dd>
-                <dt>Marque</dt>
-                <dd>{product.brand || "—"}</dd>
-                <dt>Catégorie</dt>
-                <dd>{product.category || "—"}</dd>
-                <dt>Devise</dt>
-                <dd className="df-mono">{product.currency}</dd>
-                <dt>Fournisseur</dt>
-                <dd className="df-mono">{product.supplierId}</dd>
-                <dt>Créé le</dt>
-                <dd>{dateTime(product.createdAt)}</dd>
-                <dt>Mis à jour</dt>
-                <dd>{dateTime(product.updatedAt)}</dd>
-              </dl>
-            </section>
+      <section data-reveal className="df-card overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-4 p-6 pb-3">
+          <h2 className="df-h-s">Variantes et stock</h2>
+          {manage && (
+            <button type="button" className="df-btn is--small" onClick={() => setOpen({ type: "addVariant" })}>
+              <Plus className="df-btn__icon" /> Ajouter une variante
+            </button>
+          )}
+        </div>
+        <div className="overflow-x-auto">
+          <table className="df-table">
+            <thead>
+              <tr>
+                <th>Variante</th>
+                <th>Prix de gros</th>
+                <th>Disponible</th>
+                {manage && <th>Réservé</th>}
+                <th>État</th>
+                <th>
+                  <span className="sr-only">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {product.variants.map((v) => (
+                <tr key={v.sku}>
+                  <td>
+                    <b className="block">{Object.keys(v.attributes ?? {}).length ? variantLabel(v) : "Modèle unique"}</b>
+                    <span className="df-small">{v.sku}</span>
+                  </td>
+                  <td data-label="Prix de gros" className="font-bold">{money(v.wholesalePrice, product.currency)}</td>
+                  <td data-label="Disponible">
+                    <StockBar v={v} />
+                  </td>
+                  {manage && <td data-label="Réservé">{v.reservedStock ?? "—"}</td>}
+                  <td data-label="État">{v.active ? <StockBadge level={stockLevel(v)} /> : <Pill meta={{ label: "Retirée", pill: "is--neutral" }} />}</td>
+                  <td>
+                    <div className="df-actions !flex-nowrap">
+                      {reserve && (
+                        <button type="button" className="df-btn is--primary is--small" disabled={!onSale || !v.active || v.availableStock === 0} onClick={() => setOpen({ type: "reserve", variant: v })}>
+                          <ShoppingBasket className="df-btn__icon" /> Réserver
+                        </button>
+                      )}
+                      {manage && (
+                        <>
+                          <button type="button" className="df-btn is--small" onClick={() => setOpen({ type: "restock", variant: v })}>
+                            <Warehouse className="df-btn__icon" /> Réapprovisionner
+                          </button>
+                          <button type="button" className="df-iconbtn" aria-label={`Corriger le stock : ${variantLabel(v)}`} title="Corriger le stock" onClick={() => setOpen({ type: "set", variant: v })}>
+                            <ScanSearch />
+                          </button>
+                          <button type="button" className="df-iconbtn" aria-label={`Modifier : ${variantLabel(v)}`} title="Modifier" onClick={() => setOpen({ type: "editVariant", variant: v })}>
+                            <Pencil />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
-            <ReservationsPanel product={product} roles={roles} ids={resIds} version={version} onRemember={rememberReservation} onToast={setToast} onChanged={() => changed("Réservation annulée : le stock est remonté")} />
-          </div>
+      {reserve && <Reservations product={product} ids={reservationIds} version={version} onRemember={remember} onToast={setToast} onCancelled={() => changed("Réservation annulée, les articles sont de nouveau en vente")} />}
+      {manage && <Movements product={product} version={version} />}
 
-          {manage && <MovementsPanel product={product} version={version} />}
-        </>
-      )}
-
-      {product && dialog?.type === "edit" && <EditProductDialog product={product} onClose={() => setDialog(null)} onDone={() => changed("Produit modifié")} />}
-      {product && dialog?.type === "addVariant" && <AddVariantDialog product={product} onClose={() => setDialog(null)} onDone={() => changed("Variante ajoutée")} />}
-      {product && dialog?.type === "editVariant" && <EditVariantDialog product={product} variant={dialog.variant} onClose={() => setDialog(null)} onDone={() => changed("Variante modifiée")} />}
-      {product && (dialog?.type === "restock" || dialog?.type === "set") && (
+      {open?.type === "edit" && <EditProductDialog product={product} onClose={close} onDone={() => changed("Produit modifié")} />}
+      {open?.type === "addVariant" && <AddVariantDialog product={product} onClose={close} onDone={() => changed("Variante ajoutée")} />}
+      {open?.type === "editVariant" && <EditVariantDialog product={product} variant={open.variant} onClose={close} onDone={() => changed("Variante modifiée")} />}
+      {(open?.type === "restock" || open?.type === "set") && (
         <StockDialog
           product={product}
-          variant={dialog.variant}
-          mode={dialog.type}
-          onClose={() => setDialog(null)}
-          onDone={(r) => changed(dialog.type === "restock" ? (r.duplicate ? "Référence déjà traitée : rien n'a été ajouté" : `Stock mis à jour : ${r.physicalStock} en stock physique`) : `Inventaire enregistré : ${r.physicalStock} en stock physique`)}
+          variant={open.variant}
+          mode={open.type}
+          onClose={close}
+          onDone={(r) => changed(r.duplicate ? "Ce bon de livraison était déjà enregistré : le stock n'a pas changé" : `Stock mis à jour : ${r.physicalStock} en stock`)}
         />
       )}
-      {product && dialog?.type === "reserve" && (
+      {open?.type === "reserve" && (
         <ReserveDialog
           product={product}
-          variant={dialog.variant}
-          roles={roles}
-          onClose={() => setDialog(null)}
+          variant={open.variant}
+          roles={user.roles}
+          onClose={close}
           onDone={(r) => {
-            rememberReservation(r.reservationId);
-            changed(`Réservation ${r.reservationId} créée : ${r.reservedQty} × ${r.variantSku}`);
+            remember(r.reservationId);
+            changed(`${plural(r.reservedQty, "article réservé", "articles réservés")} jusqu'au ${dateTime(r.expiresAt)}`);
           }}
         />
       )}
-
       <Toast toast={toast} onClose={() => setToast(null)} />
     </div>
   );
 }
 
-/** Boutons de changement de statut selon l'état actuel (DRAFT → ACTIVE → ARCHIVED, et retour). */
-function StatusButtons({ status, onChange }: { status: ProductStatus; onChange: (s: ProductStatus, message: string) => void }) {
+function ManageButtons({ status, onEdit, onStatus }: { status: ProductStatus; onEdit: () => void; onStatus: (s: ProductStatus, done: string) => void }) {
   return (
     <>
-      {status !== "ACTIVE" && (
-        <button className="df-btn is--primary" onClick={() => onChange("ACTIVE", status === "DRAFT" ? "Produit publié" : "Produit réactivé")}>
-          <CheckCircle2 className="df-btn__icon" />
-          <RollLabel>{status === "DRAFT" ? "Publier" : "Réactiver"}</RollLabel>
-        </button>
-      )}
+      <button type="button" className="df-btn" onClick={onEdit}>
+        <Pencil className="df-btn__icon" /> Modifier
+      </button>
       {status === "ACTIVE" && (
-        <button className="df-btn is--ghost" onClick={() => onChange("DRAFT", "Produit repassé en brouillon")}>
-          <FileEdit className="df-btn__icon" />
-          <RollLabel>Brouillon</RollLabel>
+        <button type="button" className="df-btn" onClick={() => onStatus("DRAFT", "Produit retiré de la vente")}>
+          <FileEdit className="df-btn__icon" /> Retirer de la vente
         </button>
       )}
       {status !== "ARCHIVED" && (
-        <button className="df-btn is--ghost" onClick={() => onChange("ARCHIVED", "Produit archivé")}>
-          <Archive className="df-btn__icon" />
-          <RollLabel>Archiver</RollLabel>
+        <button type="button" className="df-btn" onClick={() => onStatus("ARCHIVED", "Produit archivé")}>
+          <Archive className="df-btn__icon" /> Archiver
+        </button>
+      )}
+      {status !== "ACTIVE" && (
+        <button type="button" className="df-btn is--primary" onClick={() => onStatus("ACTIVE", "Produit mis en vente")}>
+          <Store className="df-btn__icon" /> Mettre en vente
         </button>
       )}
     </>
   );
 }
 
-// ---------------------------------------------------------------------------- réservations
-function ReservationsPanel({
+/** Numéros des réservations faites depuis ce navigateur : le service les donne une par une, pas en liste. */
+function useSavedReservations(productId: string): [string[], (id: string) => void] {
+  const key = `m1:reservations:${productId}`;
+  const [ids, setIds] = useState<string[]>([]);
+  useEffect(() => {
+    try {
+      setIds(JSON.parse(localStorage.getItem(key) ?? "[]"));
+    } catch {
+      setIds([]);
+    }
+  }, [key]);
+  const remember = (id: string) =>
+    setIds((before) => {
+      const next = before.includes(id) ? before : [id, ...before].slice(0, 20);
+      try {
+        localStorage.setItem(key, JSON.stringify(next));
+      } catch {
+        /* stockage refusé : la liste vaut pour cette visite */
+      }
+      return next;
+    });
+  return [ids, remember];
+}
+
+function Reservations({
   product,
-  roles,
   ids,
   version,
   onRemember,
   onToast,
-  onChanged,
+  onCancelled,
 }: {
   product: Product;
-  roles: string[];
   ids: string[];
   version: number;
   onRemember: (id: string) => void;
   onToast: (t: ToastMsg) => void;
-  onChanged: () => void;
+  onCancelled: () => void;
 }) {
   const [items, setItems] = useState<Reservation[]>([]);
   const [lookup, setLookup] = useState("");
   const [busy, setBusy] = useState(false);
-  const [confirming, setConfirming] = useState<string | null>(null);
-  const cancellable = can.reserve(roles);
+  const [cancelling, setCancelling] = useState<Reservation | null>(null);
 
   useEffect(() => {
     let alive = true;
-    Promise.allSettled(ids.map((rid) => products.reservation(product.id, rid))).then((results) => {
-      if (!alive) return;
-      setItems(results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : [])));
+    Promise.allSettled(ids.map((id) => products.reservation(product.id, id))).then((results) => {
+      if (alive) setItems(results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : [])));
     });
     return () => {
       alive = false;
     };
   }, [ids, product.id, version]);
 
-  const find = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!lookup.trim()) return;
+  const run = async (action: () => Promise<void>) => {
     setBusy(true);
     try {
-      const found = await products.reservation(product.id, lookup);
-      onRemember(found.reservationId);
-      setLookup("");
-    } catch (err) {
-      onToast({ kind: "error", text: err instanceof M1Error && err.status === 404 ? "Aucune réservation avec cet identifiant sur ce produit." : err instanceof Error ? err.message : "Erreur inattendue" });
+      await action();
+    } catch (e) {
+      onToast({ kind: "error", text: e instanceof ApiError && e.status === 404 ? "Aucune réservation avec ce numéro pour ce produit." : messageOf(e) });
     } finally {
       setBusy(false);
     }
   };
-
-  const cancel = async (r: Reservation) => {
-    try {
-      await products.cancelReservation(product.id, r.reservationId);
-      setConfirming(null);
-      onChanged();
-    } catch (err) {
-      onToast({ kind: "error", text: err instanceof Error ? err.message : "Erreur inattendue" });
-    }
+  const variant = (sku: string) => {
+    const found = product.variants.find((v) => v.sku === sku);
+    return found ? variantLabel(found) : sku;
   };
 
   return (
-    <section data-reveal className="df-card lg:col-span-7 p-[2em] flex flex-col gap-[1.25em]">
-      <h2 className="df-h-s">Réservations</h2>
-      <form onSubmit={find} className="flex gap-[0.5em]">
-        <input value={lookup} onChange={(e) => setLookup(e.target.value)} placeholder="res_…  (identifiant d'une réservation)" className="df-input df-mono" aria-label="Identifiant de réservation" />
-        <button type="submit" disabled={busy} className="df-btn is--ghost shrink-0">
-          <RollLabel>Consulter</RollLabel>
-        </button>
-      </form>
-
+    <section data-reveal className="df-card overflow-hidden">
+      <div className="flex flex-wrap items-end justify-between gap-4 p-6 pb-4">
+        <div>
+          <h2 className="df-h-s">Mes réservations</h2>
+          <p className="df-small">Le stock vous est gardé jusqu&apos;à la date indiquée.</p>
+        </div>
+        <form
+          className="flex gap-2 w-full sm:w-auto"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!lookup.trim()) return;
+            run(async () => {
+              onRemember((await products.reservation(product.id, lookup)).reservationId);
+              setLookup("");
+            });
+          }}
+        >
+          <input value={lookup} onChange={(e) => setLookup(e.target.value)} placeholder="Numéro de réservation" aria-label="Numéro de réservation" className="df-input" />
+          <button type="submit" disabled={busy || !lookup.trim()} className="df-btn">
+            Retrouver
+          </button>
+        </form>
+      </div>
       {items.length === 0 ? (
-        <p className="df-small">
-          Aucune réservation suivie. M1 n&apos;expose pas de liste : celles que vous créez depuis ce navigateur apparaissent ici, les autres se retrouvent par leur identifiant.
-        </p>
+        <EmptyState icon={ShoppingBasket} title="Aucune réservation" hint="Réservez une variante ci-dessus pour garder du stock pour votre boutique." />
       ) : (
-        <ul className="flex flex-col gap-[0.75em]">
-          {items.map((r) => (
-            <li key={r.reservationId} className="flex flex-col gap-[0.75em] rounded-[0.75em] border border-[var(--df-line)] p-[1em]">
-              <div className="flex flex-wrap items-center justify-between gap-[0.5em]">
-                <span className="df-mono text-[0.875em]">{r.reservationId}</span>
-                <ReservationBadge status={r.status} />
-              </div>
-              <div className="df-small flex flex-wrap gap-x-[1.5em] gap-y-[0.25em]">
-                <span>
-                  <span className="df-mono">{r.variantSku}</span> · marchand <span className="df-mono">{r.merchantId}</span>
-                </span>
-                <span>
-                  réservé <span className="df-mono">{r.reservedQty}</span> · consommé <span className="df-mono">{r.consumedQty}</span> · libéré <span className="df-mono">{r.releasedQty}</span> · reste{" "}
-                  <span className="df-mono">{r.remainingQty}</span>
-                </span>
-                <span>expire le {dateTime(r.expiresAt)}</span>
-              </div>
-              {cancellable && r.status === "ACTIVE" && (
-                <div className="flex justify-end gap-[0.5em]">
-                  {confirming === r.reservationId ? (
-                    <>
-                      <button className="df-btn is--ghost is--small" onClick={() => setConfirming(null)}>
-                        <X className="df-btn__icon" /> Garder
+        <div className="overflow-x-auto">
+          <table className="df-table">
+            <thead>
+              <tr>
+                <th>Variante</th>
+                <th>Statut</th>
+                <th>Réservé</th>
+                <th>Reste</th>
+                <th>Jusqu&apos;au</th>
+                <th>
+                  <span className="sr-only">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((r) => (
+                <tr key={r.reservationId}>
+                  <td className="font-bold">{variant(r.variantSku)}</td>
+                  <td data-label="Statut">
+                    <Pill meta={RESERVATION_META[r.status]} />
+                  </td>
+                  <td data-label="Réservé">{r.reservedQty}</td>
+                  <td data-label="Reste">{r.remainingQty}</td>
+                  <td data-label="Jusqu'au">{dateTime(r.expiresAt)}</td>
+                  <td className="text-right">
+                    {r.status === "ACTIVE" && (
+                      <button type="button" className="df-btn is--small" onClick={() => setCancelling(r)}>
+                        <Undo2 className="df-btn__icon" /> Annuler
                       </button>
-                      <button className="df-btn is--warn is--small" onClick={() => cancel(r)}>
-                        <RollLabel>Confirmer l&apos;annulation</RollLabel>
-                      </button>
-                    </>
-                  ) : (
-                    <button className="df-btn is--ghost is--small" onClick={() => setConfirming(r.reservationId)}>
-                      <Undo2 className="df-btn__icon" />
-                      <RollLabel>Annuler et libérer le stock</RollLabel>
-                    </button>
-                  )}
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {cancelling && (
+        <ConfirmDialog
+          title="Annuler cette réservation ?"
+          body={`Les ${cancelling.remainingQty} articles restants seront remis en vente pour tous les vendeurs.`}
+          confirmLabel="Annuler la réservation"
+          cancelLabel="Garder"
+          tone="warn"
+          busy={busy}
+          onClose={() => setCancelling(null)}
+          onConfirm={() =>
+            run(async () => {
+              await products.cancelReservation(product.id, cancelling.reservationId);
+              setCancelling(null);
+              onCancelled();
+            })
+          }
+        />
       )}
     </section>
   );
 }
 
-// ---------------------------------------------------------------------------- journal des mouvements
-function MovementsPanel({ product, version }: { product: Product; version: number }) {
+const SIGN_COLOR = { [1]: "var(--df-aqua)", [-1]: "var(--df-coral)", [0]: "var(--df-text)" };
+
+function Movements({ product, version }: { product: Product; version: number }) {
   const [sku, setSku] = useState("");
   const [page, setPage] = useState(0);
-  const [data, setData] = useState<Page<Movement> | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => setPage(0), [sku]);
-
-  const load = useCallback(async () => {
-    try {
-      setData(await products.movements(product.id, { sku: sku || undefined, page, size: 10 }));
-      setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Erreur inattendue");
-    }
-  }, [product.id, sku, page]);
-
-  useEffect(() => {
-    load();
-  }, [load, version]);
-
+  const { data, error, reload } = useLoad(() => products.movements(product.id, { sku: sku || undefined, page, size: 10 }), { key: [sku, page, version].join("|") });
   return (
-    <section data-reveal className="df-card p-[2em] flex flex-col gap-[1.25em]">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-[1em]">
-        <div className="flex flex-col gap-[0.375em]">
-          <h2 className="df-h-s">Journal des mouvements de stock</h2>
-          <span className="df-small">Du plus récent au plus ancien : réservations, déductions, réapprovisionnements, corrections.</span>
+    <section data-reveal className="df-card overflow-hidden">
+      <div className="flex flex-wrap items-end justify-between gap-4 p-6 pb-3">
+        <div>
+          <h2 className="df-h-s">Historique du stock</h2>
+          <p className="df-small">Entrées, commandes, réservations et corrections.</p>
         </div>
-        <select value={sku} onChange={(e) => setSku(e.target.value)} className="df-input m1-select sm:w-[14em]" aria-label="Variante">
-          <option value="">Toutes les variantes</option>
-          {product.variants.map((v) => (
-            <option key={v.sku} value={v.sku}>
-              {v.sku}
-            </option>
-          ))}
-        </select>
+        <div className="w-full sm:w-64">
+          <Field label="Variante" id="mv-sku">
+            <select
+              id="mv-sku"
+              value={sku}
+              onChange={(e) => {
+                setSku(e.target.value);
+                setPage(0);
+              }}
+              className="df-input df-select"
+            >
+              <option value="">Toutes</option>
+              {product.variants.map((v) => (
+                <option key={v.sku} value={v.sku}>
+                  {variantLabel(v)}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
       </div>
-
-      {error && <ErrorBanner message={error} onRetry={load} />}
-      {!data && !error && <Skeleton className="h-[12em]" />}
-      {data && data.content.length === 0 && <p className="df-small">Aucun mouvement enregistré.</p>}
-
-      {data && data.content.length > 0 && (
-        <div className="overflow-x-auto -mx-[0.5em]">
+      {error && (
+        <div className="px-6 pb-6">
+          <ErrorBanner message={error} onRetry={reload} />
+        </div>
+      )}
+      {data?.content.length === 0 ? (
+        <EmptyState icon={Boxes} title="Aucun mouvement" />
+      ) : (
+        <div className="overflow-x-auto">
           <table className="df-table">
             <thead>
               <tr>
                 <th>Date</th>
                 <th>Mouvement</th>
-                <th>SKU</th>
-                <th>Quantité</th>
-                <th>Référence</th>
-                <th>Acteur</th>
+                <th>Variante</th>
+                <th className="!text-right">Quantité</th>
               </tr>
             </thead>
             <tbody>
-              {data.content.map((m) => {
-                const sign = MOVEMENT_META[m.type]?.sign ?? 0;
+              {!data && !error && <TableSkeleton columns={4} />}
+              {data?.content.map((m) => {
+                const meta = MOVEMENT_META[m.type] ?? { label: "Mouvement", pill: "is--neutral", sign: 0 as const };
+                const variant = product.variants.find((v) => v.sku === m.variantSku);
                 return (
                   <tr key={m.id}>
-                    <td className="df-small whitespace-nowrap">{dateTime(m.createdAt)}</td>
-                    <td>
-                      <MovementBadge type={m.type} />
+                    <td className="text-[var(--df-muted)]">{dateTime(m.createdAt)}</td>
+                    <td data-label="Mouvement">
+                      <Pill meta={meta} />
                     </td>
-                    <td className="df-mono">{m.variantSku}</td>
-                    <td className="df-mono" style={{ color: sign > 0 ? "var(--df-aqua)" : sign < 0 ? "var(--df-coral)" : undefined }}>
-                      {sign > 0 ? "+" : sign < 0 ? "−" : ""}
+                    <td data-label="Variante">{variant ? variantLabel(variant) : m.variantSku}</td>
+                    <td data-label="Quantité" className="text-right font-bold" style={{ color: SIGN_COLOR[meta.sign] }}>
+                      {meta.sign > 0 ? "+" : meta.sign < 0 ? "−" : ""}
                       {Math.abs(m.quantity)}
                     </td>
-                    <td className="df-mono df-small">{m.reservationId || m.referenceId || "—"}</td>
-                    <td className="df-small">{m.actor || "—"}</td>
                   </tr>
                 );
               })}
@@ -499,22 +449,7 @@ function MovementsPanel({ product, version }: { product: Product; version: numbe
           </table>
         </div>
       )}
-
-      {data && data.totalPages > 1 && (
-        <div className="flex items-center justify-between gap-[1em]">
-          <span className="df-small">
-            Page {data.page + 1} sur {data.totalPages} · {data.totalElements} mouvements
-          </span>
-          <div className="flex gap-[0.5em]">
-            <button className="df-btn is--ghost is--small" disabled={page <= 0} onClick={() => setPage(page - 1)}>
-              <ChevronLeft className="df-btn__icon" /> Plus récents
-            </button>
-            <button className="df-btn is--ghost is--small" disabled={page + 1 >= data.totalPages} onClick={() => setPage(page + 1)}>
-              Plus anciens <ChevronRight className="df-btn__icon" />
-            </button>
-          </div>
-        </div>
-      )}
+      {data && data.totalPages > 1 && <Pager page={data.page + 1} pages={data.totalPages} total={plural(data.totalElements, "mouvement")} onPage={(p) => setPage(p - 1)} />}
     </section>
   );
 }

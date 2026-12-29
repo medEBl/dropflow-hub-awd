@@ -1,19 +1,19 @@
-import { signOut } from "@/auth";
 import { NextResponse } from "next/server";
+import { signOut } from "@/auth";
+import { getServerAuthContext } from "@/lib/server/keycloak-session";
+import { CLOSED_SESSION } from "@/lib/session";
 
+/** Déconnexion complète : le site, puis le serveur de connexion, et retour à l'accueil. */
 export async function GET(request: Request) {
-  const issuer = process.env.AUTH_KEYCLOAK_ISSUER || "http://localhost:8180/realms/dropflow";
-  const clientId = process.env.AUTH_KEYCLOAK_ID || "dropflow-web";
-  const origin = new URL(request.url).origin;
-  const postLogoutRedirectUri = `${origin}/login`;
-
-  // 1. Destruction du cookie de session NextAuth
+  const { idToken, session } = await getServerAuthContext(request);
   await signOut({ redirect: false });
-
-  // 2. Redirection vers l'endpoint RP-Initiated Logout de Keycloak pour fermer la session SSO
-  const keycloakLogoutUrl = `${issuer}/protocol/openid-connect/logout?post_logout_redirect_uri=${encodeURIComponent(
-    postLogoutRedirectUri
-  )}&client_id=${encodeURIComponent(clientId)}`;
-
-  return NextResponse.redirect(keycloakLogoutUrl);
+  const end = new URL(`${process.env.AUTH_KEYCLOAK_ISSUER}/protocol/openid-connect/logout`);
+  end.searchParams.set("client_id", process.env.AUTH_KEYCLOAK_ID ?? "");
+  end.searchParams.set("post_logout_redirect_uri", `${new URL(request.url).origin}/`);
+  // Prouve de quelle session il s'agit : sans lui, une page de confirmation s'affiche
+  if (idToken) end.searchParams.set("id_token_hint", idToken);
+  const response = NextResponse.redirect(end);
+  // Une page encore ouverte peut remettre le cookie qui vient d'être effacé : cette session reste refusée (voir middleware.ts)
+  if (session?.sid) response.cookies.set(CLOSED_SESSION, session.sid, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 24 * 60 * 60 });
+  return response;
 }
