@@ -37,6 +37,12 @@ public class CurrentUser {
         return claimOrSubject(token.getToken(), "merchant_id");
     }
 
+    /** Le token reçu, à transmettre au microservice appelé (client.FeignTokenRelay) ; null si la sécurité est désactivée. */
+    public String accessToken() {
+        return SecurityContextHolder.getContext().getAuthentication() instanceof JwtAuthenticationToken token
+                ? token.getToken().getTokenValue() : null;
+    }
+
     private static String claimOrSubject(Jwt jwt, String claim) {
         String value = jwt.getClaimAsString(claim);
         return value != null && !value.isBlank() ? value : jwt.getSubject();

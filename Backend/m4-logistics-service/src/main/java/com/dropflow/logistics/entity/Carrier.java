@@ -27,6 +27,11 @@ public class Carrier {
         this.apiType = apiType;
     }
 
+    public void update(String name, CarrierType apiType) {
+        this.name = name;
+        this.apiType = apiType;
+    }
+
     public Long getId() { return id; }
     public String getName() { return name; }
     public CarrierType getApiType() { return apiType; }

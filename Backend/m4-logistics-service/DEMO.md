@@ -101,7 +101,7 @@ curl.exe -u guest:guest -X POST -H "content-type:application/json" --data-binary
 
 | Onglet | URL | Identifiants |
 |---|---|---|
-| Swagger M4 | http://localhost:8084/swagger-ui.html | — |
+| Swagger M4 | http://localhost:8080/api/logistics/swagger-ui/index.html | — |
 | Console RabbitMQ | http://localhost:15672 | guest / guest |
 | Console H2 (base) | http://localhost:8084/h2-console | JDBC URL : `jdbc:h2:file:~/dropflow-data/logistics_db`, user `sa`, mot de passe vide |
 

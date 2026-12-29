@@ -1,9 +1,11 @@
 package com.dropflow.logistics.service;
 
+import com.dropflow.logistics.dto.CarrierResponse;
 import com.dropflow.logistics.dto.ItemResponse;
 import com.dropflow.logistics.dto.PackResponse;
 import com.dropflow.logistics.dto.PickupResponse;
 import com.dropflow.logistics.dto.ShipmentResponse;
+import com.dropflow.logistics.entity.Carrier;
 import com.dropflow.logistics.entity.PickupRequest;
 import com.dropflow.logistics.entity.Shipment;
 
@@ -33,6 +35,10 @@ public final class LogisticsMapper {
 
     private static List<ItemResponse> items(Shipment s) {
         return s.getItems().stream().map(i -> new ItemResponse(i.getProductId(), i.getSku(), i.getQuantity())).toList();
+    }
+
+    public static CarrierResponse toResponse(Carrier c) {
+        return new CarrierResponse(c.getId(), c.getName(), c.getApiType());
     }
 
     public static PackResponse toPackResponse(Shipment s) {

@@ -15,6 +15,9 @@ public interface ShipmentRepository extends JpaRepository<Shipment, Long> {
 
     boolean existsByTrackingNumber(String trackingNumber);
 
+    /** Un transporteur utilisé par un colis ne peut pas être supprimé. */
+    boolean existsByCarrier_Id(Long carrierId);
+
     /** Filtres optionnels par statut et par marchand (null = tous) ; transporteur, emballage et articles chargés d'un coup (évite le N+1). */
     @Query("""
             select s from Shipment s left join fetch s.carrier left join fetch s.packageInfo

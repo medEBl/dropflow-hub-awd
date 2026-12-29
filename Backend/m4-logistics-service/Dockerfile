@@ -21,4 +21,6 @@ ENV JAVA_OPTS="-Xms128m -Xmx256m"
 
 USER logistics
 EXPOSE 8084
+HEALTHCHECK --interval=10s --timeout=5s --start-period=60s --retries=10 \
+    CMD curl -fsS http://localhost:8084/actuator/health || exit 1
 ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/app.jar"]

@@ -1,5 +1,7 @@
 package com.dropflow.logistics.exception;
 
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -15,6 +17,7 @@ import java.util.Map;
 
 /** Transforme les exceptions en réponses RFC 7807 (application/problem+json) avec le bon code HTTP. */
 @RestControllerAdvice
+@Order(Ordered.HIGHEST_PRECEDENCE) // avant le traitement par défaut de Spring (404 d'URL, 405, 415...)
 public class GlobalExceptionHandler {
 
     @ExceptionHandler(ResourceNotFoundException.class)
@@ -25,6 +28,23 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(InvalidStateException.class)
     public ProblemDetail handleInvalidState(InvalidStateException ex) {
         return problem(HttpStatus.CONFLICT, "Invalid parcel status", ex.getMessage());
+    }
+
+    @ExceptionHandler(ConflictException.class)
+    public ProblemDetail handleConflict(ConflictException ex) {
+        return problem(HttpStatus.CONFLICT, "Conflict", ex.getMessage());
+    }
+
+    @ExceptionHandler(ServiceUnavailableException.class)
+    public ProblemDetail handleUnavailable(ServiceUnavailableException ex) {
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, "Service unavailable", ex.getMessage());
+    }
+
+    @ExceptionHandler(PackageTooHeavyException.class)
+    public ProblemDetail handleTooHeavy(PackageTooHeavyException ex) {
+        ProblemDetail pd = problem(HttpStatus.BAD_REQUEST, "Validation failed", ex.getMessage());
+        pd.setProperty("errors", Map.of("packageWeightGrams", ex.getMessage()));
+        return pd;
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)

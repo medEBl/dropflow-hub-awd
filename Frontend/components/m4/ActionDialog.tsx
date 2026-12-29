@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ItemName, useProducts } from "@/components/m1/catalog";
 import { Field, messageOf, Modal, tnd } from "@/components/ui/kit";
+import { useLoad } from "@/components/ui/hooks";
 import { logistics, M4Error, type Parcel, type ParcelAction } from "@/lib/m4";
 import { origin } from "./ui";
 
@@ -29,6 +30,8 @@ export default function ActionDialog({
   onStale: (message: string) => void;
 }) {
   const known = useProducts(parcel.items.map((i) => i.productId));
+  // Transporteurs enregistrés ; en cas d'échec, ceux déjà vus sur les colis restent proposés
+  const { data: saved } = useLoad(async () => (action === "pack" ? logistics.carriers() : []));
   const [problem, setProblem] = useState(false);
   const [notes, setNotes] = useState("");
   const [carrier, setCarrier] = useState(carriers[0] ?? DEFAULT_CARRIER);
@@ -108,7 +111,7 @@ export default function ActionDialog({
           <Field label="Transporteur" id="parcel-carrier">
             <input id="parcel-carrier" list="parcel-carriers" required maxLength={100} value={carrier} onChange={(e) => setCarrier(e.target.value)} className="df-input" />
             <datalist id="parcel-carriers">
-              {Array.from(new Set([...carriers, DEFAULT_CARRIER])).map((c) => (
+              {Array.from(new Set([...(saved ?? []).map((c) => c.name), ...carriers, DEFAULT_CARRIER])).map((c) => (
                 <option key={c} value={c} />
               ))}
             </datalist>
