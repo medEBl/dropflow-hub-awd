@@ -1,367 +1,250 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { PackageCheck, PhoneCall } from "lucide-react";
-import { RollLabel, useEnter } from "@/components/m2/motion";
-import { dateTime, EmptyState, Skeleton, Toast, type ToastMsg } from "@/components/m2/ui";
-import {
-  CALLABLE,
-  can,
-  M3Error,
-  MAX_NO_ANSWER,
-  orders,
-  OUTCOME_LABEL,
-  STATUS_META,
-  type HistoryLine,
-  type Order,
-} from "@/lib/m3";
-import { ConfirmDialog, LoadError, OrderStatusBadge, tnd } from "./ui";
+import { CheckCircle2, MapPin, PackageCheck, Phone, PhoneCall, Truck, UserRound, XCircle } from "lucide-react";
+import { ItemName, useProducts } from "@/components/m1/catalog";
+import { useLoad } from "@/components/ui/hooks";
+import { ConfirmDialog, dateTime, ErrorBanner, messageOf, PageHeader, plural, Skeleton, Steps, tnd, Toast, type ToastMsg } from "@/components/ui/kit";
+import { useEnter } from "@/components/ui/motion";
+import { PersonName, UserName } from "@/components/ui/people";
+import { ApiError } from "@/lib/http";
+import { CALLABLE, can, MAX_NO_ANSWER, orders, OUTCOME_LABEL, STATUS_META, type HistoryLine, type Order } from "@/lib/m3";
+import type { CurrentUser } from "@/lib/roles";
+import { noAnswers, OrderStatusBadge, sourceLabel } from "./ui";
 
-type Tab = "details" | "calls" | "history";
-const TABS: { id: Tab; label: string }[] = [
-  { id: "details", label: "Détails" },
-  { id: "calls", label: "Appels" },
-  { id: "history", label: "Historique" },
-];
-
-/** Une commande (modèle « Detail / Record ») : statut, cycle de vie, détails, appels, historique, et la clôture pour la logistique. */
-export default function OrderDetail({ id, roles }: { id: string; roles: string[] }) {
-  const [order, setOrder] = useState<Order | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>("details");
+/** Une commande : où elle en est, le client, les articles, et tout ce qui s'est passé. */
+export default function OrderDetail({ id, user }: { id: string; user: CurrentUser }) {
+  const { data, error, reload } = useLoad(
+    async () => {
+      const [order, history] = await Promise.all([orders.get(id), orders.history(id).catch(() => [] as HistoryLine[])]).catch((e) => {
+        throw e instanceof ApiError && e.status === 404 ? new Error(`La commande #${id} n'existe pas.`) : e;
+      });
+      return { order, history };
+    },
+    { key: id, every: 10000 }
+  );
   const [closing, setClosing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<ToastMsg>(null);
+  const known = useProducts(data?.order.items.map((i) => i.productId) ?? []);
+  const root = useEnter<HTMLDivElement>();
 
-  const load = useCallback(async () => {
-    try {
-      setOrder(await orders.get(id));
-      setError(null);
-    } catch (e) {
-      setError(e instanceof M3Error && e.status === 404 ? `La commande #${id} n'existe pas.` : e instanceof Error ? e.message : "Erreur inattendue");
-    }
-  }, [id]);
+  if (error && !data) return <ErrorBanner message={error} onRetry={reload} />;
+  if (!data) return <Skeleton className="h-[28rem]" />;
 
-  useEffect(() => {
-    load();
-  }, [load]);
-
+  const { order, history } = data;
+  const seller = !can.allMerchants(user.roles);
+  const profit = order.items.reduce((sum, i) => sum + (i.sellingPrice - (i.supplierPrice ?? i.sellingPrice)) * i.quantity, 0);
   const close = async () => {
-    if (!order) return;
     setBusy(true);
     try {
       await orders.close(order.id);
-      setToast({ kind: "success", text: `Commande #${order.id} clôturée : M6 peut maintenant ouvrir un échange` });
-      setClosing(false);
-      await load();
+      setToast({ kind: "success", text: `Commande #${order.id} terminée` });
+      await reload();
     } catch (e) {
-      if (e instanceof M3Error && e.status === 401) {
-        setClosing(false);
-        setError(e.message); // session expirée : le bandeau propose de se reconnecter
-        return;
-      }
-      setToast({ kind: "error", text: e instanceof Error ? e.message : "Erreur inattendue" });
+      setToast({ kind: "error", text: messageOf(e) });
     } finally {
+      setClosing(false);
       setBusy(false);
     }
   };
 
-  const root = useEnter<HTMLDivElement>();
-  const showClose = order?.status === "CONFIRMED" && can.close(roles);
-  const showCall = order !== null && CALLABLE.includes(order.status) && can.call(roles);
-
   return (
-    <div ref={root} className="flex flex-col gap-[2em] pt-[2em]">
-      <nav aria-label="Fil d'Ariane" className="df-small">
-        <Link href="/orders" className="df-textlink !text-[1em]">
-          Commandes
-        </Link>
-        <span aria-hidden> › </span>
-        <span className="df-mono">#{id}</span>
-      </nav>
+    <div ref={root} className="flex flex-col gap-7">
+      <PageHeader
+        title={`Commande #${order.id}`}
+        actions={
+          <>
+            {CALLABLE.includes(order.status) && can.call(user.roles) && (
+              <Link href={`/call-center?order=${order.id}`} className="df-btn is--primary">
+                <PhoneCall className="df-btn__icon" /> Appeler le client
+              </Link>
+            )}
+            {order.status === "CONFIRMED" && can.close(user.roles) && (
+              <button type="button" onClick={() => setClosing(true)} className="df-btn">
+                <PackageCheck className="df-btn__icon" /> Marquer comme terminée
+              </button>
+            )}
+          </>
+        }
+      >
+        <div className="flex flex-wrap items-center gap-3 pt-1">
+          <OrderStatusBadge status={order.status} />
+          <span className="df-small">
+            Reçue le {dateTime(order.createdAt)}, {sourceLabel(order.source)}
+          </span>
+        </div>
+      </PageHeader>
 
-      {error && <LoadError message={error} onRetry={load} />}
-      {!order && !error && <Skeleton className="h-[24em]" />}
+      <section data-reveal className="df-card p-6">
+        <Progress order={order} />
+      </section>
 
-      {order && (
-        <>
-          <header data-reveal className="flex flex-col lg:flex-row lg:items-end justify-between gap-[1.5em]">
-            <div className="flex flex-col gap-[1em] min-w-0">
-              <span className="df-eyebrow is--aqua">{order.source === "MANUAL" ? "Saisie manuelle" : `Importée · ${order.source}`}</span>
-              <h1 className="df-h-l">Commande #{order.id}</h1>
-              <div className="flex flex-wrap items-center gap-[0.5em_1.25em] df-small">
-                <OrderStatusBadge status={order.status} />
-                <span>
-                  Client <strong className="text-[var(--df-text)]">{order.customer?.fullName ?? "—"}</strong>
-                </span>
-                <span>
-                  Total <span className="df-mono text-[var(--df-text)]">{tnd(order.totalAmount)}</span>
-                </span>
-                <span>
-                  Marchand <span className="df-mono text-[var(--df-text)]">{order.merchantId}</span>
-                </span>
-                <span>Reçue le {dateTime(order.createdAt)}</span>
-              </div>
-            </div>
-            <div className="flex flex-wrap gap-[0.5em] shrink-0">
-              {showCall && (
-                <Link href={`/call-center?order=${order.id}`} className="df-btn is--ghost">
-                  <PhoneCall className="df-btn__icon" />
-                  <RollLabel>Traiter dans le call center</RollLabel>
-                </Link>
-              )}
-              {showClose && (
-                <button type="button" onClick={() => setClosing(true)} className="df-btn is--primary">
-                  <PackageCheck className="df-btn__icon" />
-                  <RollLabel>Clôturer la commande</RollLabel>
-                </button>
-              )}
-            </div>
-          </header>
+      <div className="grid lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] gap-6 items-start">
+        <section data-reveal className="df-card overflow-hidden">
+          <h2 className="df-h-s p-6 pb-3">Articles</h2>
+          <div className="overflow-x-auto">
+            <table className="df-table">
+              <thead>
+                <tr>
+                  <th>Produit</th>
+                  <th>Quantité</th>
+                  <th>Prix</th>
+                  <th className="!text-right">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {order.items.map((i) => (
+                  <tr key={i.id}>
+                    <td>
+                      <ItemName product={known.get(i.productId)} sku={i.variantSku} fallback={i.productId} />
+                    </td>
+                    <td data-label="Quantité">{i.quantity}</td>
+                    <td data-label="Prix">{tnd(i.sellingPrice)}</td>
+                    <td data-label="Total" className="text-right font-bold">{tnd(i.sellingPrice * i.quantity)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="p-6 flex flex-col gap-2 border-t border-[var(--df-line)]">
+            <p className="flex justify-between items-baseline">
+              <span className="df-p">À encaisser à la livraison</span> <b className="text-2xl">{tnd(order.totalAmount)}</b>
+            </p>
+            {seller && (
+              <p className="flex justify-between df-small">
+                <span>Votre bénéfice avant commission</span> <b style={{ color: "var(--df-aqua)" }}>{tnd(profit)}</b>
+              </p>
+            )}
+          </div>
+        </section>
 
-          <Lifecycle order={order} />
+        <section data-reveal className="df-card p-6 flex flex-col gap-4">
+          <h2 className="df-h-s">Client</h2>
+          <ul className="flex flex-col gap-3 text-[0.9375rem] font-semibold">
+            {[
+              { icon: UserRound, text: order.customer?.fullName },
+              { icon: Phone, text: order.customer?.phone },
+              { icon: MapPin, text: [order.customer?.address, order.customer?.city].filter(Boolean).join(", ") || "Adresse à demander au client" },
+            ].map(({ icon: Icon, text }, i) => (
+              <li key={i} className="flex items-start gap-3">
+                <Icon className="w-5 h-5 shrink-0 text-[var(--df-muted)]" /> <span className="min-w-0 break-words">{text ?? "—"}</span>
+              </li>
+            ))}
+          </ul>
+          <hr className="df-hr" />
+          <dl className="df-kv">
+            {!seller && (
+              <>
+                <dt>Vendeur</dt>
+                <dd>
+                  <PersonName id={order.merchantId} />
+                </dd>
+              </>
+            )}
+            {order.source !== "MANUAL" && (
+              <>
+                <dt>N° dans la boutique</dt>
+                <dd>{order.externalId}</dd>
+              </>
+            )}
+            <dt>Suivie par</dt>
+            <dd>{order.assignedAgentId ? <UserName login={order.assignedAgentId} user={user} /> : "Personne pour l'instant"}</dd>
+            {order.notes && (
+              <>
+                <dt>Remarque</dt>
+                <dd>{order.notes}</dd>
+              </>
+            )}
+          </dl>
+        </section>
+      </div>
 
-          <section data-reveal className="df-card overflow-hidden">
-            <Tabs tab={tab} onTab={setTab} calls={order.attempts.length} />
-            <div role="tabpanel" id={`m3-panel-${tab}`} aria-labelledby={`m3-tab-${tab}`} className="p-[2em]">
-              {tab === "details" && <Details order={order} />}
-              {tab === "calls" && <Calls order={order} />}
-              {tab === "history" && <History id={order.id} status={order.status} />}
-            </div>
-          </section>
+      <Journal user={user} order={order} history={history} />
 
-          {!showClose && order.status === "CONFIRMED" && (
-            <p className="df-small">La clôture (commande livrée) est faite par la logistique (rôle LOGISTICS) ou un administrateur.</p>
-          )}
-        </>
-      )}
-
-      {closing && order && (
+      {closing && (
         <ConfirmDialog
-          title={`Clôturer la commande #${order.id} ?`}
-          body={
-            <>
-              La commande passe de <strong>Confirmée</strong> à <strong>Clôturée</strong> : elle est considérée comme livrée. M6 pourra alors ouvrir
-              une demande d&apos;échange. Cette action est définitive.
-            </>
-          }
-          confirmLabel={`Clôturer la commande #${order.id}`}
-          cancelLabel="Garder confirmée"
+          title={`Terminer la commande #${order.id} ?`}
+          body="Faites-le seulement si le client a bien reçu son colis. Il pourra ensuite demander un échange. Cette action est définitive."
+          confirmLabel="Marquer comme terminée"
           busy={busy}
           onConfirm={close}
           onClose={() => setClosing(false)}
         />
       )}
-
       <Toast toast={toast} onClose={() => setToast(null)} />
     </div>
   );
 }
 
-/** À appeler → Confirmée (ou Annulée) → Clôturée, coloré selon l'avancement. */
-function Lifecycle({ order }: { order: Order }) {
+function Progress({ order }: { order: Order }) {
   const s = order.status;
-  const stage = s === "CLOSED" ? 2 : s === "CONFIRMED" || s === "CANCELLED" ? 1 : 0;
-  const steps = [
-    CALLABLE.includes(s) ? STATUS_META[s].label : "Appel du client",
-    s === "CANCELLED" ? "Annulée" : "Confirmée (stock déduit)",
-    s === "CANCELLED" ? "Pas de livraison" : "Clôturée (livrée)",
-  ];
+  if (s === "CANCELLED")
+    return (
+      <Steps
+        current={1}
+        color="var(--df-coral)"
+        steps={[
+          { key: "call", label: "Client appelé", icon: PhoneCall, note: plural(order.attempts.length, "appel") },
+          { key: "cancelled", label: "Annulée", icon: XCircle, note: order.notes ?? undefined },
+        ]}
+      />
+    );
   return (
-    <div data-reveal className="m3-steps" style={{ ["--c" as string]: STATUS_META[s].color }}>
-      {steps.map((label, i) => {
-        const state = i < stage ? "is--done" : i === stage && !(s === "CANCELLED" && i === 2) ? "is--current" : "";
-        return (
-          <div key={i} className={`m3-step ${state}`}>
-            <span className="m3-step__bar" />
-            <span className="m3-step__label">
-              {i + 1}. {label}
-            </span>
-          </div>
-        );
-      })}
-    </div>
+    <Steps
+      current={CALLABLE.includes(s) ? 0 : s === "CONFIRMED" ? 2 : 3}
+      done={s === "CLOSED"}
+      color={STATUS_META[s].color}
+      steps={[
+        { key: "call", label: CALLABLE.includes(s) ? STATUS_META[s].label : "Client appelé", icon: PhoneCall, note: plural(order.attempts.length, "appel") },
+        { key: "ok", label: "Confirmée", icon: CheckCircle2, note: "Stock mis de côté" },
+        { key: "ship", label: "Préparation et livraison", icon: Truck },
+        { key: "end", label: "Livrée et payée", icon: PackageCheck },
+      ]}
+    />
   );
 }
 
-/** Onglets accessibles au clavier (flèches gauche / droite). */
-function Tabs({ tab, onTab, calls }: { tab: Tab; onTab: (t: Tab) => void; calls: number }) {
-  const refs = useRef<(HTMLButtonElement | null)[]>([]);
-  const move = (from: number, step: number) => {
-    const next = (from + step + TABS.length) % TABS.length;
-    onTab(TABS[next].id);
-    refs.current[next]?.focus();
-  };
+/** Appels et changements de statut, mélangés du plus récent au plus ancien. */
+function Journal({ order, history, user }: { order: Order; history: HistoryLine[]; user: CurrentUser }) {
+  const lines = [
+    ...order.attempts.map((a) => ({
+      at: a.attemptedAt,
+      who: a.agentId,
+      text: `Appel : ${OUTCOME_LABEL[a.outcome].toLowerCase()}`,
+      color: a.outcome === "ANSWERED" ? "var(--df-aqua)" : "var(--df-amber)",
+    })),
+    ...history.map((h) => ({
+      at: h.changedAt,
+      who: h.changedBy,
+      text: h.fromStatus ? STATUS_META[h.toStatus].label : "Commande créée",
+      color: STATUS_META[h.toStatus].color,
+    })),
+  ].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
+  if (!lines.length) return null;
+  const missed = noAnswers(order);
   return (
-    <div className="m3-tabs px-[1em]" role="tablist" aria-label="Sections de la commande">
-      {TABS.map((t, i) => (
-        <button
-          key={t.id}
-          ref={(el) => {
-            refs.current[i] = el;
-          }}
-          id={`m3-tab-${t.id}`}
-          role="tab"
-          type="button"
-          aria-selected={tab === t.id}
-          aria-controls={`m3-panel-${t.id}`}
-          tabIndex={tab === t.id ? 0 : -1}
-          className="m3-tab"
-          onClick={() => onTab(t.id)}
-          onKeyDown={(e) => {
-            if (e.key === "ArrowRight") move(i, 1);
-            if (e.key === "ArrowLeft") move(i, -1);
-          }}
-        >
-          {t.label}
-          {t.id === "calls" && <span className="df-seg__count ml-[0.5em]">{calls}</span>}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function Details({ order }: { order: Order }) {
-  const c = order.customer;
-  return (
-    <div className="flex flex-col gap-[2em]">
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-[2em]">
-        <div className="flex flex-col gap-[1em]">
-          <h2 className="df-h-s">Client</h2>
-          <dl className="m3-kv">
-            <dt>Nom</dt>
-            <dd>{c?.fullName ?? "—"}</dd>
-            <dt>Téléphone</dt>
-            <dd className="df-mono">{c?.phone ?? "—"}</dd>
-            <dt>Adresse</dt>
-            <dd>{c?.address || "— (à vérifier pendant l'appel)"}</dd>
-            <dt>Ville</dt>
-            <dd>{c?.city || "—"}</dd>
-          </dl>
-        </div>
-        <div className="flex flex-col gap-[1em]">
-          <h2 className="df-h-s">Commande</h2>
-          <dl className="m3-kv">
-            <dt>Source</dt>
-            <dd>{order.source}</dd>
-            <dt>Réf. externe</dt>
-            <dd className="df-mono">{order.externalId}</dd>
-            <dt>Marchand</dt>
-            <dd className="df-mono">{order.merchantId}</dd>
-            <dt>Agent</dt>
-            <dd>{order.assignedAgentId ?? "—"}</dd>
-            <dt>Notes</dt>
-            <dd>{order.notes || "—"}</dd>
-          </dl>
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-[1em]">
-        <h2 className="df-h-s">Articles</h2>
-        <div className="overflow-x-auto border border-[var(--df-line)] rounded-[0.75em]">
-          <table className="df-table">
-            <thead>
-              <tr>
-                <th scope="col">Produit (M1)</th>
-                <th scope="col">SKU</th>
-                <th scope="col">Qté</th>
-                <th scope="col">Prix fournisseur</th>
-                <th scope="col">Prix de vente</th>
-                <th scope="col">Sous-total</th>
-              </tr>
-            </thead>
-            <tbody>
-              {order.items.map((i) => (
-                <tr key={i.id}>
-                  <td className="df-mono">{i.productId}</td>
-                  <td className="df-mono">{i.variantSku ?? <span style={{ color: "var(--df-coral)" }}>manquant</span>}</td>
-                  <td className="df-mono">{i.quantity}</td>
-                  <td className="df-mono">{tnd(i.supplierPrice)}</td>
-                  <td className="df-mono">{tnd(i.sellingPrice)}</td>
-                  <td className="df-mono">{tnd(i.sellingPrice * i.quantity)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <p className="df-small">
-          Total de la commande (montant à encaisser à la livraison) : <span className="df-mono text-[var(--df-text)]">{tnd(order.totalAmount)}</span>
+    <section data-reveal className="df-card p-6">
+      <h2 className="df-h-s mb-3">Suivi</h2>
+      {CALLABLE.includes(order.status) && missed > 0 && (
+        <p className="df-small mb-2">
+          {plural(missed, "appel sans réponse", "appels sans réponse")} sur {MAX_NO_ANSWER} avant annulation possible.
         </p>
-      </div>
-    </div>
-  );
-}
-
-function Calls({ order }: { order: Order }) {
-  const noAnswer = order.attempts.filter((a) => a.outcome === "NO_ANSWER").length;
-  if (order.attempts.length === 0) {
-    return <EmptyState icon={PhoneCall} title="Aucun appel pour l'instant" hint="Les appels du call center apparaîtront ici, avec leur résultat." />;
-  }
-  return (
-    <div className="flex flex-col gap-[1.25em]">
-      <p className="df-small">
-        Appels sans réponse : <span className="df-mono text-[var(--df-text)]">{noAnswer} / {MAX_NO_ANSWER}</span>
-        {noAnswer >= MAX_NO_ANSWER ? " — la commande peut être annulée." : " — après 3, la commande peut être annulée."}
-      </p>
-      <ol className="m3-timeline">
-        {order.attempts.map((a) => (
-          <li key={a.id} style={{ ["--c" as string]: a.outcome === "ANSWERED" ? "var(--df-aqua)" : a.outcome === "NO_ANSWER" ? "var(--df-amber)" : "var(--df-coral)" }}>
-            <span className="m3-dot" aria-hidden />
-            <div className="flex flex-wrap items-baseline justify-between gap-[0.5em]">
-              <span className="font-semibold">{OUTCOME_LABEL[a.outcome]}</span>
+      )}
+      <ol className="df-timeline">
+        {lines.map((l, i) => (
+          <li key={i}>
+            <span className="df-timeline__dot" style={{ "--c": l.color } as React.CSSProperties} />
+            <div className="flex flex-wrap justify-between gap-x-4">
+              <b className="text-[0.9375rem]">{l.text}</b>
               <span className="df-small">
-                {a.agentId} · {dateTime(a.attemptedAt)}
+                <UserName login={l.who} user={user} />, {dateTime(l.at)}
               </span>
             </div>
           </li>
         ))}
       </ol>
-    </div>
-  );
-}
-
-/** Historique des statuts : chargé seulement quand l'onglet est ouvert (et rechargé si le statut change). */
-function History({ id, status }: { id: number; status: string }) {
-  const [lines, setLines] = useState<HistoryLine[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const load = useCallback(async () => {
-    try {
-      setLines(await orders.history(id));
-      setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Erreur inattendue");
-    }
-  }, [id]);
-  useEffect(() => {
-    load();
-  }, [load, status]);
-
-  if (error) return <LoadError message={error} onRetry={load} />;
-  if (!lines) return <Skeleton className="h-[8em]" />;
-  return (
-    <ol className="m3-timeline">
-      {lines.map((h, i) => (
-        <li key={i} style={{ ["--c" as string]: STATUS_META[h.toStatus].color }}>
-          <span className="m3-dot" aria-hidden />
-          <div className="flex flex-wrap items-baseline justify-between gap-[0.5em]">
-            <span>
-              {h.fromStatus ? (
-                <>
-                  {STATUS_META[h.fromStatus].label} → <strong>{STATUS_META[h.toStatus].label}</strong>
-                </>
-              ) : (
-                <>
-                  Création : <strong>{STATUS_META[h.toStatus].label}</strong>
-                </>
-              )}
-            </span>
-            <span className="df-small">
-              {h.changedBy} · {dateTime(h.changedAt)}
-            </span>
-          </div>
-        </li>
-      ))}
-    </ol>
+    </section>
   );
 }

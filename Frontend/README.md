@@ -1,150 +1,84 @@
-# DropFlow Hub &bull; Frontend & Authentification Keycloak OIDC
+# DropFlow &bull; Le site
 
-Application Frontend **Next.js 14+ (App Router, TypeScript strict)** pour la plateforme microservices **DropFlow Hub**. L'authentification et l'autorisation sont entièrement déléguées à **Keycloak** via le protocole **OpenID Connect (Authorization Code Flow avec PKCE S256)**.
+Site de DropFlow : accueil public, inscription, et espace connecté pour les vendeurs, les fournisseurs et l'équipe.
+**Next.js 15 (App Router, TypeScript strict)**, Tailwind CSS, GSAP. Connexion par **Keycloak** (OpenID Connect, code flow + PKCE).
 
 ---
 
-## 1. Démarrage Rapide
+## 1. Démarrage rapide
 
-### Prérequis
-- Docker Desktop en cours d'exécution
-- Node.js 18+ (testé sous v26.13) & npm
+Il faut Docker Desktop et Node.js 20 ou plus.
 
-### Étape 1 : Keycloak (Port 8180, realm `dropflow`)
-Keycloak n'est pas encore dans ce dépôt (port réservé : 8180, voir README racine). En attendant, l'espace M2
-se démontre sans connexion avec `AUTH_DISABLED=true` (voir « Espace M2 » plus bas).
-
-### Étape 2 : Configurer les variables d'environnement
-Le fichier `.env.local` est déjà préconfiguré pour le développement local. Vous pouvez vous baser sur `.env.example` :
-```env
-AUTH_SECRET=dropflow-auth-secret-change-in-production-32-chars-min
-AUTH_TRUST_HOST=true
-AUTH_KEYCLOAK_ID=dropflow-web
-AUTH_KEYCLOAK_SECRET=dropflow-web-secret-key-2026
-AUTH_KEYCLOAK_ISSUER=http://localhost:8180/realms/dropflow
-NEXT_PUBLIC_GATEWAY_URL=http://localhost:8080
-```
-
-### Étape 3 : Installer les dépendances et lancer l'application
 ```bash
+# à la racine du dépôt : bases, RabbitMQ, Keycloak et les services
+docker compose --profile all up -d
 cd Frontend
+cp .env.example .env.local     # la première fois seulement
 npm install
-npm run dev
-```
-Ouvrez [http://localhost:3000](http://localhost:3000) dans votre navigateur.
-
----
-
-## 2. Configuration Keycloak
-
-Le serveur Keycloak s'exécute sur le port **8180** (`http://localhost:8180`) pour ne pas entrer en conflit avec les autres services du cluster (API Gateway sur le port 8080).
-
-### Paramètres du Realm et Client
-- **Realm :** `dropflow`
-- **Client :** `dropflow-web`
-  - **Type de client :** Confidentiel (`clientAuthenticatorType: client-secret`)
-  - **Flux :** Standard Flow (Authorization Code) activé avec PKCE S256
-  - **URI de redirection valide :** `http://localhost:3000/api/auth/callback/keycloak`
-  - **Origine Web :** `http://localhost:3000`
-  - **Post-logout redirect URI :** `http://localhost:3000`
-
-### Emplacements des captures d'écran (Screenshots Placeholders)
-Pour le rapport de validation et la documentation projet, voici les captures recommandées de la console Keycloak :
-
-![Configuration du Realm DropFlow](docs/screenshots/keycloak-realm.png)
-*Figure 1 : Vue d'ensemble du Realm DropFlow (port 8180).*
-
-![Configuration du Client dropflow-web](docs/screenshots/keycloak-client.png)
-*Figure 2 : Paramétrage du client confidentiel dropflow-web et des URIs de redirection.*
-
-![Gestion des Rôles de Realm](docs/screenshots/keycloak-roles.png)
-*Figure 3 : Liste des 7 rôles métier DropFlow dans Keycloak.*
-
-![Utilisateurs de test et assignation des rôles](docs/screenshots/keycloak-users.png)
-*Figure 4 : Comptes de test préconfigurés avec rôles et identifiants.*
-
----
-
-## 3. Comptes de Test Préconfigurés
-
-Chaque utilisateur est initialisé avec un mot de passe dev non temporaire et le rôle correspondant inclus dans `realm_access.roles` :
-
-| Rôle | Identifiant | Mot de passe | Périmètre fonctionnel |
-| :--- | :--- | :--- | :--- |
-| **`ADMIN`** | `admin1` | `admin1` | Accès complet, `/admin`, approbation des échanges |
-| **`AGENT`** | `agent1` | `agent1` | Saisie et confirmation des commandes, demandes d'échange |
-| **`LOGISTICS`** | `logistic1` | `logistic1` | Clôture des commandes livrées, inspection des retours |
-| **`SUPPORT`** | `support1` | `support1` | Suivi des commandes et des demandes d'échange |
-| **`MERCHANT`** | `merchant1` | `merchant1` | Produits, boutiques, commandes et échanges de `mrc_007` |
-| **`MERCHANT`** | `merchant2` | `merchant2` | Même périmètre pour `mrc_008` |
-| **`SUPPLIER`** | `supplier1` | `supplier1` | Catalogue et stock du fournisseur `sup_001` |
-
----
-
-## 4. Diagramme de Séquence du Flux d'Authentification
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor User as Navigateur (Client)
-    participant Next as Next.js (App Router / Auth.js)
-    participant KC as Keycloak (Port 8180)
-    participant GW as Spring Cloud API Gateway (Port 8080)
-    participant MS as Microservice (ex: Inventory Port 8084)
-
-    User->>Next: GET /dashboard (non authentifié)
-    Next-->>User: 307 Redirection vers /login
-    User->>Next: Clic sur "Se connecter avec Keycloak"
-    Next-->>User: 302 Redirection vers Keycloak (/protocol/openid-connect/auth + PKCE)
-    User->>KC: Saisie identifiants (email + mot de passe)
-    KC-->>User: 302 Redirection vers /api/auth/callback/keycloak?code=AUTH_CODE
-    User->>Next: GET /api/auth/callback/keycloak?code=AUTH_CODE
-    Note over Next,KC: Échange sécurisé serveur-à-serveur
-    Next->>KC: POST /protocol/openid-connect/token (code + client_secret + pkce_verifier)
-    KC-->>Next: Réponse OIDC : Access Token (JWT), Refresh Token, ID Token
-    Next->>Next: jwt callback : extraction realm_access.roles & calcul expiration
-    Next-->>User: Set-Cookie (Session HTTPOnly chiffrée) + 302 vers /dashboard
-    User->>Next: GET /dashboard (avec cookie de session)
-    Next-->>User: 200 OK Affichage du profil, badges des rôles et jeton actif
-    
-    opt Appel API Gateway via lib/api.ts
-        Next->>GW: GET /api/inventory/stocks/HOOD-BOXY-BLK-M (Authorization: Bearer <accessToken>)
-        GW->>GW: Validation signature JWT (JWKS Keycloak) & extraction roles
-        GW->>MS: Routage vers lb://inventory-service (Authorization: Bearer <accessToken>)
-        MS->>MS: Validation locale + vérification authority (ROLE_FOURNISSEUR/ADMIN)
-        MS-->>GW: 200 OK { sku, available: 37, inStock: true }
-        GW-->>Next: 200 OK Réponse JSON
-        Next-->>User: Données affichées
-    end
-
-    opt Déconnexion globale (RP-Initiated Logout)
-        User->>Next: Clic sur "Déconnexion" (/api/auth/logout)
-        Next->>Next: Destruction session locale NextAuth
-        Next-->>User: 307 vers Keycloak /protocol/openid-connect/logout
-        User->>KC: Révocation session SSO Keycloak
-        KC-->>User: Redirection post-logout vers /login
-    end
+npm run dev                    # http://localhost:3000
 ```
 
+Après une modification de `Backend/keycloak/` (réglages ou page de connexion), recréer Keycloak :
+`docker compose --profile all up -d --force-recreate keycloak`. Il n'a pas de volume : les comptes créés sur le site sont
+alors effacés, seuls ceux de `dropflow-realm.json` reviennent.
+
+| Commande | Rôle |
+| :--- | :--- |
+| `npm run dev` | site de développement |
+| `npm run build` puis `npm start` | site de production |
+| `npm test` | tests de la connexion et des livraisons |
+| `npx tsc --noEmit` | vérification des types |
+
+## 2. Un seul thème
+
+Toutes les pages utilisent `app/theme.css` : couleurs, polices, boutons, cartes, tableaux, graphiques. Le mode clair change
+seulement les variables du début du fichier (`[data-theme="light"]`). Les polices (Bricolage Grotesque, Manrope) sont dans `app/fonts/`.
+
+| Dossier | Contenu |
+| :--- | :--- |
+| `app/` | pages ; `app/(app)/` est l'espace connecté (menu et barre communs) |
+| `components/ui/` | éléments communs : boutons, fenêtres, statuts, graphiques, animations |
+| `components/shell/` | menu, barre du haut, thème, animation d'arrivée et de départ |
+| `components/welcome/` | accueil, connexion, inscription |
+| `components/dashboard/`, `components/account/` | tableau de bord, utilisateurs, paramètres |
+| `components/m1` à `m7`, `lib/m1.ts` à `lib/m7.ts` | écrans et appels de chaque service |
+| `lib/http.ts` | appels et messages d'erreur en mots simples |
+
+La page de connexion est servie par Keycloak : son thème est dans `Backend/keycloak/themes/dropflow/`. Une couleur changée dans
+`theme.css` se recopie dans `login/resources/css/login.css`.
+
+## 3. Comptes
+
+Un vendeur ou un fournisseur s'inscrit sur `/register` : le site crée son compte avec son numéro (`mrc_…` ou `sup_…`).
+L'administrateur ajoute l'équipe et suspend un compte dans `/admin`. Le site utilise pour cela le compte de service du client
+`dropflow-web` (rôles `manage-users`, `view-users`, `query-users`, `view-realm`), uniquement côté serveur (`lib/server/accounts.ts`).
+
+Comptes de développement (mot de passe = identifiant), à retirer avant une mise en production :
+
+| Identifiant | Compte | Ce qu'il fait |
+| :--- | :--- | :--- |
+| `admin1` | Administrateur | tout, dont les utilisateurs, l'activité et la validation des échanges |
+| `agent1` | Agent de confirmation | appels, commandes, demandes d'échange |
+| `logistic1` | Logistique | collecte, emballage, livraison, contrôle des retours |
+| `support1` | Conseiller | réponses aux vendeurs, suivi des commandes |
+| `finance1` | Finance | virements, commission, rapport |
+| `merchant1`, `merchant2` | Vendeurs (`mrc_007`, `mrc_008`) | produits, boutiques, commandes, portefeuille |
+| `supplier1` | Fournisseur (`sup_001`) | catalogue, stock, gains |
+
+## 4. Connexion
+
+1. `/login` ouvre la page de connexion de Keycloak (`/api/auth/reconnect`), puis revient sur la page demandée.
+2. `auth.ts` garde les jetons dans un cookie chiffré `HttpOnly` et les renouvelle tout seul. Ils ne sont jamais envoyés au navigateur.
+3. `middleware.ts` renvoie un visiteur non connecté vers `/login`, et un compte qui n'a pas accès à une page vers `/unauthorized`.
+4. Les relais `app/api/m1` à `m7` ajoutent le jeton côté serveur avant d'appeler la Gateway ; chaque service revérifie les droits.
+5. `/api/auth/logout` ferme la session du site et celle de Keycloak.
+
+Les secrets (`AUTH_SECRET`, `AUTH_KEYCLOAK_SECRET`) sont dans `.env.local`, jamais dans git. Il n'y a pas de « mot de passe
+oublié » : il faudrait un serveur d'e-mails.
+
 ---
 
-## 5. Architecture Côté Frontend
-
-1. **`auth.ts` :** Configuration d'Auth.js v5 avec le fournisseur Keycloak :
-   - `jwt` callback : extrait `accessToken`, `refreshToken`, `expiresAt`, et parse les rôles depuis `realm_access.roles` du payload JWT.
-   - **Rafraîchissement automatique :** Dès que le jeton arrive à expiration (avec marge de sécurité de 10s), une requête POST vers le `token_endpoint` de Keycloak avec `grant_type: refresh_token` renouvelle le jeton de manière transparente sans déconnecter l'utilisateur.
-   - `session` callback : expose `session.roles`, `session.user.id`, `session.user.username` et `session.error`. Le jeton d'accès n'est jamais envoyé au navigateur : les relais `/api/mX` le lisent côté serveur via `lib/server/keycloak-session.ts`.
-2. **`middleware.ts` :** Intercepte chaque requête vers les routes applicatives :
-   - Redirige les utilisateurs non authentifiés vers `/login`.
-   - Redirige les utilisateurs déjà authentifiés depuis `/login` vers `/dashboard`.
-   - Applique le **RBAC** : la route `/admin` est strictement réservée au rôle `ADMIN`. Un utilisateur sans ce rôle est dirigé vers `/unauthorized?required=ADMIN`.
-3. **`types/next-auth.d.ts` :** Augmentation des types TypeScript pour `Session` et `JWT`.
-4. **`app/api/auth/logout/route.ts` :** Gestion de la fin de session Keycloak OIDC (RP-Initiated Logout).
-5. **`lib/api.ts` :** Helper `apiFetch` injectant systématiquement `Authorization: Bearer <accessToken>` pour tous les appels vers la Gateway.
-
----
-
-## 6. Note d'Intégration Backend (Spring Cloud & Microservices)
+## 5. Note d'Intégration Backend (Spring Cloud & Microservices)
 
 > **Note :** Cette section est documentaire conformément aux consignes du projet.
 
@@ -215,31 +149,11 @@ public class SecurityConfig {
 
 ---
 
-## 7. Sécurité & Bonnes Pratiques
-
-- **Aucun secret dans le code :** Les identifiants sensibles (`AUTH_SECRET`, `AUTH_KEYCLOAK_SECRET`) sont stockés dans `.env.local` et exclus de git via `.gitignore`.
-- **Jamais de token dans les URLs ou logs :** L'Authorization Code Flow utilise un échange serveur-à-serveur pour les jetons. Le token est stocké dans un cookie chiffré (`HTTPOnly`, `SameSite=Lax`).
-- **Protection PKCE S256 :** Empêche toute interception du code d'autorisation par un tiers.
-
-
----
-
 ## Espace M2 — Intégrations boutiques (`/integrations`)
 
-Écrans de l'Integration Service (M2) : boutiques connectées, commandes reçues par webhook, journal, testeur de webhook
-signé (HMAC-SHA256 calculé dans le navigateur). Le navigateur n'appelle jamais la Gateway directement : la route
+Écrans de l'Integration Service (M2) : boutiques connectées, commandes reçues par webhook, historique, commande d'essai
+signée (HMAC-SHA256 calculé dans le navigateur). Le navigateur n'appelle jamais la Gateway directement : la route
 `app/api/m2/[...path]` relaie `/api/integrations/**` et `/api/webhooks/**` vers `GATEWAY_URL` en ajoutant le jeton Keycloak.
-
-Démonstration locale sans Keycloak (backend M2 lancé avec `Backend/m2-integration-service/demo/start-local.sh`) :
-
-```bash
-cd Frontend
-npm install
-AUTH_SECRET=dev-only-secret-0123456789abcdef AUTH_DISABLED=true GATEWAY_URL=http://localhost:8080 npm run dev
-# http://localhost:3000/integrations
-```
-
-`AUTH_DISABLED=true` ne doit jamais être utilisé hors d'un poste de développement.
 
 ---
 
@@ -284,7 +198,7 @@ voit tous les événements que M1 à M6 publient sur RabbitMQ, avec un compteur 
 | `ADMIN` | tout, dont le journal `/events` |
 
 La route `app/api/m7/[...path]` relaie `/api/support/**` et `/api/events/**` vers la Gateway en ajoutant le jeton Keycloak,
-ou vers M7 en direct avec `M7_API_URL=http://localhost:8087`. Fichiers : `lib/m7.ts`, `app/support/**`, `app/events/**`,
+ou vers M7 en direct avec `M7_API_URL=http://localhost:8087`. Fichiers : `lib/m7.ts`, `app/(app)/support/**`, `app/(app)/events/**`,
 `components/m7/**`. Contrat de l'API : `Documentation/contracts/m7.md`.
 
 ## Espace M1 — Produits & Stock (`/products`)
@@ -307,9 +221,8 @@ Les autres rôles sont renvoyés vers la page « Accès refusé » (RBAC dans `m
 (`/deduct`) est réservée à M3 (rôle `SERVICE`) : elle n'a volontairement pas d'écran.
 
 Fichiers : `lib/m1.ts` (client typé), `app/api/m1/[...path]/route.ts` (relais qui ajoute le jeton Keycloak, limité à
-`/api/products/**`), `app/products/**` (pages), `components/m1/**` (catalogue, fiche produit, boîtes de dialogue).
+`/api/products/**`), `app/(app)/products/**` (pages), `components/m1/**` (catalogue, fiche produit, boîtes de dialogue).
 Le relais vise la Gateway (`/api/products/**` → `produits-service`) ou M1 en direct avec `M1_API_URL=http://localhost:8081`.
-Contrairement à M2 et M6, M1 n'a **pas** de mode `AUTH_DISABLED` : son API exige toujours un jeton Keycloak.
 
 Démonstration locale (Keycloak de l'équipe, M1 lancé sur 8081) :
 

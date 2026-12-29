@@ -131,8 +131,8 @@ public class PayoutService {
             throw new InvalidPayoutStatusTransitionException(
                     "Payout can only be marked paid after a trusted external payment confirmation");
         }
-        if (currentStatus == targetStatus) {
-            return toResponse(payout);
+        if (currentStatus == targetStatus) {   // already decided: 409 (m5.md), nothing moves twice
+            throw new InvalidPayoutStatusTransitionException("Payout is already " + currentStatus);
         }
 
         boolean reserved = currentStatus == PayoutStatus.REQUESTED || currentStatus == PayoutStatus.APPROVED;

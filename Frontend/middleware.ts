@@ -1,94 +1,55 @@
-import { auth } from "@/auth";
 import { NextResponse } from "next/server";
-import { EXCHANGE_ROLES } from "@/lib/m6";
+import { auth } from "@/auth";
 import { PRODUCT_ROLES } from "@/lib/m1";
+import { INTEGRATION_ROLES } from "@/lib/m2";
 import { CALL_CENTER_ROLES, ORDER_ROLES } from "@/lib/m3";
-import { can as canM7 } from "@/lib/m7";
+import { LOGISTICS_ROLES } from "@/lib/m4";
+import { FINANCE_ROLES } from "@/lib/m5";
+import { EXCHANGE_ROLES } from "@/lib/m6";
+import { can as canSupport } from "@/lib/m7";
+import { CLOSED_SESSION } from "@/lib/session";
 
-/** Démonstration locale sans Keycloak : AUTH_DISABLED=true laisse tout passer. Jamais activé par défaut. */
-const AUTH_DISABLED = process.env.AUTH_DISABLED === "true";
+/** Pages d'accueil : ouvertes à tous, inutiles une fois connecté. */
+const WELCOME = ["/", "/login", "/register"];
+/** Ouvert à tous, connecté ou non. */
+const PUBLIC = ["/api/auth", "/api/register", "/unauthorized"];
 
-/** Rôles autorisés sur /integrations (M2) : ceux de l'API (ADMIN, MERCHANT, SUPPORT) et leurs noms dans le realm dropflow. */
-const INTEGRATION_ROLES = ["ADMIN", "MERCHANT", "ECOMMERCANT", "SUPPORT", "AGENT_SUPPORT"];
+/** Qui peut ouvrir chaque page ; les autres pages demandent seulement d'être connecté. Les services revérifient toujours. */
+const some = (wanted: string[]) => (roles: string[]) => roles.some((role) => wanted.includes(role));
+const PAGES: [prefix: string, allowed: (roles: string[]) => boolean][] = [
+  ["/admin", some(["ADMIN"])],
+  ["/events", canSupport.events],
+  ["/products", some(PRODUCT_ROLES)],
+  ["/integrations", some(INTEGRATION_ROLES)],
+  ["/orders", some(ORDER_ROLES)],
+  ["/call-center", some(CALL_CENTER_ROLES)],
+  ["/logistics", some(LOGISTICS_ROLES)],
+  ["/exchanges", some(EXCHANGE_ROLES)],
+  ["/finance", some(FINANCE_ROLES)],
+  ["/support", canSupport.tickets],
+];
 
-const authMiddleware = auth((req) => {
-  const { nextUrl } = req;
-  const isLoggedIn = !!req.auth?.user;
-  const userRoles = (req.auth?.roles as string[]) || [];
+const under = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}/`);
 
-  const isLoginPage = nextUrl.pathname.startsWith("/login");
-  const isAuthApi = nextUrl.pathname.startsWith("/api/auth");
-  const isUnauthorizedPage = nextUrl.pathname.startsWith("/unauthorized");
+export default auth((req) => {
+  const { pathname, search } = req.nextUrl;
+  const go = (path: string) => NextResponse.redirect(new URL(path, req.nextUrl));
+  if (PUBLIC.some((prefix) => under(pathname, prefix))) return NextResponse.next();
 
-  // Laisser passer les API d'authentification
-  if (isAuthApi) {
-    return NextResponse.next();
+  // Session fermée, ou que le serveur de connexion ne renouvelle plus : l'utilisateur n'est pas connecté
+  const closed = !!req.auth?.sid && req.auth.sid === req.cookies.get(CLOSED_SESSION)?.value;
+  const connected = !!req.auth?.user && !req.auth.error && !closed;
+  if (WELCOME.includes(pathname)) return connected ? go("/dashboard") : NextResponse.next();
+
+  if (!connected) {
+    if (pathname.startsWith("/api/")) return NextResponse.json({ title: "Unauthorized", status: 401 }, { status: 401 });
+    return go(`/login?callbackUrl=${encodeURIComponent(pathname + search)}`);
   }
-
-  // 1. Rediriger l'utilisateur connecté s'il tente d'aller sur /login
-  if (isLoggedIn && isLoginPage) {
-    return NextResponse.redirect(new URL("/dashboard", nextUrl));
-  }
-
-  // 2. Relais M1 / M2 / M3 / M5 / M6 / M7 : réponse JSON 401 plutôt qu'une redirection HTML vers /login
-  if (!isLoggedIn && ["/api/m1", "/api/m2", "/api/m3", "/api/m5", "/api/m6", "/api/m7"].some((prefix) => nextUrl.pathname.startsWith(prefix))) {
-    return NextResponse.json({ title: "Non authentifié", detail: "Session expirée : reconnectez-vous.", status: 401 }, { status: 401 });
-  }
-
-  // 3. Rediriger vers /login si non authentifié et tentative d'accès à une page protégée
-  if (!isLoggedIn && !isLoginPage && !isUnauthorizedPage) {
-    const callbackUrl = encodeURIComponent(nextUrl.pathname + nextUrl.search);
-    return NextResponse.redirect(new URL(`/login?callbackUrl=${callbackUrl}`, nextUrl));
-  }
-
-  // 4. Contrôle d'accès basé sur les rôles (RBAC)
-  if (isLoggedIn) {
-    // Route /admin réservée strictement au rôle ADMIN
-    if (nextUrl.pathname.startsWith("/admin") && !userRoles.includes("ADMIN")) {
-      return NextResponse.redirect(new URL("/unauthorized?required=ADMIN", nextUrl));
-    }
-    // Espace M2 (intégrations boutiques)
-    if (nextUrl.pathname.startsWith("/integrations") && !userRoles.some((role) => INTEGRATION_ROLES.includes(role))) {
-      return NextResponse.redirect(new URL("/unauthorized?required=MERCHANT", nextUrl));
-    }
-    // Espace M1 (produits et stock)
-    if (nextUrl.pathname.startsWith("/products") && !userRoles.some((role) => PRODUCT_ROLES.includes(role))) {
-      return NextResponse.redirect(new URL("/unauthorized?required=SUPPLIER", nextUrl));
-    }
-    // Espace M3 (commandes et call center)
-    if (nextUrl.pathname.startsWith("/orders") && !userRoles.some((role) => ORDER_ROLES.includes(role))) {
-      return NextResponse.redirect(new URL("/unauthorized?required=AGENT", nextUrl));
-    }
-    if (nextUrl.pathname.startsWith("/call-center") && !userRoles.some((role) => CALL_CENTER_ROLES.includes(role))) {
-      return NextResponse.redirect(new URL("/unauthorized?required=AGENT", nextUrl));
-    }
-    // Espace M6 (échanges / SAV)
-    if (nextUrl.pathname.startsWith("/exchanges") && !userRoles.some((role) => EXCHANGE_ROLES.includes(role))) {
-      return NextResponse.redirect(new URL("/unauthorized?required=AGENT", nextUrl));
-    }
-    // Espace M7 (tickets de conseil, journal des événements)
-    if (nextUrl.pathname.startsWith("/support") && !canM7.tickets(userRoles)) {
-      return NextResponse.redirect(new URL("/unauthorized?required=SUPPORT", nextUrl));
-    }
-    if (nextUrl.pathname.startsWith("/events") && !canM7.events(userRoles)) {
-      return NextResponse.redirect(new URL("/unauthorized?required=ADMIN", nextUrl));
-    }
-  }
-
-  return NextResponse.next();
+  const page = PAGES.find(([prefix]) => under(pathname, prefix));
+  return page && !page[1](req.auth?.roles ?? []) ? go("/unauthorized") : NextResponse.next();
 });
 
-export default AUTH_DISABLED ? () => NextResponse.next() : authMiddleware;
-
 export const config = {
-  matcher: [
-    /*
-     * Match all request paths except:
-     * - _next/static (fichiers statiques)
-     * - _next/image (optimisation d'images)
-     * - favicon.ico
-     * - images et icônes
-     */
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
-  ],
+  // Tout sauf les fichiers du site (scripts, polices, images, icône)
+  matcher: ["/((?!_next/static|_next/image|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff2)$).*)"],
 };

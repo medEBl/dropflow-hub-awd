@@ -1,258 +1,346 @@
 "use client";
 
-import { useCallback, useState } from "react";
-import { m5, type CommissionRuleType, type Payout, type PayoutStatus } from "@/lib/m5";
-import {
-  buttonClass, dateTime, Failure, Figure, inputClass, messageOf, money, Panel, parseAmount, secondaryButtonClass,
-  StatusPill, Table, useLoad,
-} from "./ui";
+import { useState } from "react";
+import { Banknote, CheckCircle2, Coins, Landmark, PackageCheck, Percent, Plus } from "lucide-react";
+import { number } from "@/lib/format";
+import { ShareBar } from "@/components/ui/charts";
+import { useLoad, useSubmit } from "@/components/ui/hooks";
+import { dateTime, EmptyState, ErrorBanner, Field, Modal, Pill, Segments, Skeleton, StatCard, TableSkeleton, tnd, Toast, type ToastMsg } from "@/components/ui/kit";
+import { PersonName } from "@/components/ui/people";
+import { isoDay, m5, parseAmount, PAYOUT_META, type CommissionRuleType, type Payout } from "@/lib/m5";
 
-/** Date locale AAAA-MM-JJ (toISOString donnerait la veille juste après minuit). */
-const day = (date: Date) =>
-  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+type Range = "7" | "30" | "90" | "custom";
 
+/** Vue de l'équipe : ventes et partage sur une période, virements à décider, commission. */
 export default function StaffFinance() {
+  const [settling, setSettling] = useState(false);
   const [version, setVersion] = useState(0);
+  const [toast, setToast] = useState<ToastMsg>(null);
+  const success = (text: string) => setToast({ kind: "success", text });
   return (
     <>
-      <Report key={`report-${version}`} />
-      <Payouts />
-      <Settle onDone={() => setVersion((value) => value + 1)} />
-      <Rules />
+      <Report version={version} />
+      <Payouts onDone={success} />
+      <div className="grid lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] gap-6 items-start">
+        <Commission onDone={success} />
+        <section data-reveal className="df-card p-6 flex flex-col items-start gap-4">
+          <h2 className="df-h-s">Une commande n&apos;est pas payée ?</h2>
+          <p className="df-p">Le partage se fait tout seul à la livraison. Si une commande livrée manque, réglez-la ici.</p>
+          <button type="button" className="df-btn" onClick={() => setSettling(true)}>
+            <Coins className="df-btn__icon" /> Régler une commande
+          </button>
+        </section>
+      </div>
+      {settling && (
+        <SettleDialog
+          onClose={() => setSettling(false)}
+          onDone={(text) => {
+            setSettling(false);
+            setVersion((v) => v + 1);
+            success(text);
+          }}
+        />
+      )}
+      <Toast toast={toast} onClose={() => setToast(null)} />
     </>
   );
 }
 
-function Report() {
-  const now = new Date();
-  const [from, setFrom] = useState(day(new Date(now.getFullYear(), now.getMonth(), 1)));
-  const [to, setTo] = useState(day(now));
-  const load = useCallback(() => m5.report(from, to), [from, to]);
-  const { data, error, reload } = useLoad(load);
-
+function Report({ version }: { version: number }) {
+  const today = new Date();
+  const [range, setRange] = useState<Range>("30");
+  const [custom, setCustom] = useState({ from: isoDay(new Date(today.getFullYear(), today.getMonth(), 1)), to: isoDay(today) });
+  const { from, to } = range === "custom" ? custom : { from: isoDay(new Date(today.getFullYear(), today.getMonth(), today.getDate() - Number(range) + 1)), to: isoDay(today) };
+  const { data, error, reload } = useLoad(() => m5.report(from, to), { key: [from, to, version].join("|"), every: 15000 });
   return (
-    <Panel
-      title="Rapport financier"
-      action={
-        <div className="flex flex-wrap gap-3">
-          <label className="text-xs text-slate-300">Du
-            <input type="date" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} className={inputClass} />
-          </label>
-          <label className="text-xs text-slate-300">Au
-            <input type="date" value={to} min={from} onChange={(e) => e.target.value && setTo(e.target.value)} className={inputClass} />
-          </label>
-        </div>
-      }
-    >
-      {error ? (
-        <Failure message={error} onRetry={() => void reload()} />
-      ) : data ? (
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-5">
-          <Figure label="Commandes réglées" value={String(data.settledOrders)} />
-          <Figure label="Ventes" value={money(data.totalSales)} />
-          <Figure label="Part fournisseurs" value={money(data.totalSupplierShare)} />
-          <Figure label="Commission plateforme" value={money(data.totalCommission)} />
-          <Figure label="Bénéfice marchands" value={money(data.netProfit)} />
-        </div>
-      ) : (
-        <p className="text-sm text-slate-400">Chargement du rapport…</p>
-      )}
-    </Panel>
-  );
-}
-
-function Payouts() {
-  const [status, setStatus] = useState<PayoutStatus | "">("REQUESTED");
-  const load = useCallback(() => m5.payouts(status || undefined), [status]);
-  const { data, error, reload } = useLoad(load);
-
-  return (
-    <Panel
-      title="Demandes de retrait"
-      action={
-        <label className="text-xs text-slate-300">Statut
-          <select value={status} onChange={(e) => setStatus(e.target.value as PayoutStatus | "")} className={inputClass}>
-            <option value="REQUESTED">En attente</option>
-            <option value="APPROVED">Approuvés</option>
-            <option value="REJECTED">Rejetés</option>
-            <option value="">Tous</option>
-          </select>
-        </label>
-      }
-    >
-      {error ? (
-        <Failure message={error} onRetry={() => void reload()} />
-      ) : !data ? (
-        <p className="text-sm text-slate-400">Chargement des retraits…</p>
-      ) : data.length === 0 ? (
-        <p className="text-sm text-slate-300">Aucune demande avec ce statut.</p>
-      ) : (
-        <Table head={["Date", "Marchand", "Montant", "Compte", "Statut", "Décision"]}>
-          {data.map((payout) => <PayoutRow key={payout.id} payout={payout} onDone={reload} />)}
-        </Table>
-      )}
-    </Panel>
-  );
-}
-
-function PayoutRow({ payout, onDone }: { payout: Payout; onDone: () => Promise<void> }) {
-  const [rejecting, setRejecting] = useState(false);
-  const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function decide(decision: "approve" | "reject") {
-    setBusy(true);
-    setError(null);
-    try {
-      await m5.decidePayout(payout.id, decision, note.trim());
-      await onDone();
-    } catch (cause) {
-      setError(messageOf(cause));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <tr>
-      <td className="whitespace-nowrap py-2.5 pr-4">{dateTime(payout.requestedAt)}</td>
-      <td className="py-2.5 pr-4">{payout.merchantId}</td>
-      <td className="whitespace-nowrap py-2.5 pr-4 tabular-nums">{money(payout.amount)}</td>
-      <td className="py-2.5 pr-4 text-slate-400">{payout.paymentDetails ?? "—"}</td>
-      <td className="py-2.5 pr-4"><StatusPill status={payout.status} /></td>
-      <td className="py-2.5">
-        {payout.status !== "REQUESTED" ? (
-          <span className="text-slate-400">{payout.note ?? "—"}</span>
-        ) : rejecting ? (
-          <div className="flex flex-wrap items-end gap-2">
-            <label className="text-xs text-slate-300">Motif du rejet
-              <input autoFocus maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} className={inputClass} />
-            </label>
-            <button type="button" disabled={busy} onClick={() => void decide("reject")} className={secondaryButtonClass}>Confirmer le rejet</button>
-            <button type="button" disabled={busy} onClick={() => setRejecting(false)} className={secondaryButtonClass}>Annuler</button>
-          </div>
-        ) : (
-          <div className="flex gap-2">
-            <button type="button" disabled={busy} onClick={() => void decide("approve")} className={buttonClass}>Approuver</button>
-            <button type="button" disabled={busy} onClick={() => setRejecting(true)} className={secondaryButtonClass}>Rejeter</button>
+    <section className="flex flex-col gap-4">
+      <div className="df-toolbar">
+        <Segments
+          label="Période"
+          value={range}
+          onChange={setRange}
+          options={[
+            { id: "7", label: "7 jours" },
+            { id: "30", label: "30 jours" },
+            { id: "90", label: "3 mois" },
+            { id: "custom", label: "Choisir" },
+          ]}
+        />
+        {range === "custom" && (
+          <div className="flex items-center gap-2">
+            <input type="date" aria-label="Du" value={custom.from} max={custom.to} onChange={(e) => e.target.value && setCustom({ ...custom, from: e.target.value })} className="df-input" />
+            <span className="df-small">au</span>
+            <input type="date" aria-label="Au" value={custom.to} min={custom.from} onChange={(e) => e.target.value && setCustom({ ...custom, to: e.target.value })} className="df-input" />
           </div>
         )}
-        {error && <p role="alert" className="mt-2 text-xs text-amber-200">{error}</p>}
-      </td>
-    </tr>
+      </div>
+      {error ? (
+        <ErrorBanner message={error} onRetry={reload} />
+      ) : (
+        <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] gap-6">
+          <div className="grid sm:grid-cols-2 lg:grid-cols-1 gap-4">
+            <StatCard label="Ventes livrées" value={data && data.totalSales} decimals={2} suffix=" TND" icon={Banknote} />
+            <StatCard label="Commandes payées" value={data && data.settledOrders} icon={PackageCheck} color="var(--df-aqua)" />
+          </div>
+          <div data-reveal className="df-card p-6 flex flex-col gap-5">
+            <h2 className="df-h-s">Partage des ventes</h2>
+            {data ? (
+              <ShareBar
+                format={tnd}
+                parts={[
+                  { label: "Fournisseurs", value: data.totalSupplierShare, color: "var(--df-chart-1)" },
+                  { label: "Vendeurs", value: data.netProfit, color: "var(--df-chart-3)" },
+                  { label: "Commission de la plateforme", value: data.totalCommission, color: "var(--df-chart-4)" },
+                ]}
+              />
+            ) : (
+              <Skeleton className="h-32" />
+            )}
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
 
-function Settle({ onDone }: { onDone: () => void }) {
+type PayoutFilter = "REQUESTED" | "APPROVED" | "REJECTED" | "ALL";
+
+function Payouts({ onDone }: { onDone: (text: string) => void }) {
+  const [filter, setFilter] = useState<PayoutFilter>("REQUESTED");
+  const { data, error, reload } = useLoad(() => m5.payouts(), { every: 10000 });
+  const [deciding, setDeciding] = useState<{ payout: Payout; decision: "approve" | "reject" } | null>(null);
+  const inFilter = (p: Payout, f: PayoutFilter) => f === "ALL" || p.status === f || (f === "APPROVED" && p.status === "PAID");
+  const count = (f: PayoutFilter) => data?.filter((p) => inFilter(p, f)).length;
+  const visible = data?.filter((p) => inFilter(p, filter)) ?? [];
+  return (
+    <section className="flex flex-col gap-4">
+      <div className="df-toolbar">
+        <h2 className="df-h-m">Demandes de virement</h2>
+        <Segments
+          label="Statut"
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { id: "REQUESTED", label: "À décider", count: count("REQUESTED") },
+            { id: "APPROVED", label: "Approuvées", count: count("APPROVED") },
+            { id: "REJECTED", label: "Refusées", count: count("REJECTED") },
+            { id: "ALL", label: "Toutes", count: count("ALL") },
+          ]}
+        />
+      </div>
+      {error && <ErrorBanner message={error} onRetry={reload} />}
+      <div className="df-card overflow-hidden">
+        {data && visible.length === 0 ? (
+          <EmptyState icon={filter === "REQUESTED" ? CheckCircle2 : Landmark} title={filter === "REQUESTED" ? "Aucun virement à décider" : "Aucune demande"} />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="df-table">
+              <thead>
+                <tr>
+                  <th>Vendeur</th>
+                  <th>Compte</th>
+                  <th>Montant</th>
+                  <th>Statut</th>
+                  <th>
+                    <span className="sr-only">Décision</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {!data && !error && <TableSkeleton columns={5} rows={3} />}
+                {visible.map((p) => (
+                  <tr key={p.id}>
+                    <td>
+                      <b>
+                        <PersonName id={p.merchantId} />
+                      </b>
+                      <p className="df-small">{dateTime(p.requestedAt)}</p>
+                    </td>
+                    <td data-label="Compte" className="max-w-[16rem] truncate">{p.paymentDetails ?? "—"}</td>
+                    <td data-label="Montant" className="font-bold">{tnd(p.amount)}</td>
+                    <td data-label="Statut">
+                      <Pill meta={PAYOUT_META[p.status]} live={p.status === "REQUESTED"} />
+                      {p.note && <p className="df-small mt-1">{p.note}</p>}
+                    </td>
+                    <td>
+                      {p.status === "REQUESTED" && (
+                        <div className="df-actions !flex-nowrap">
+                          <button type="button" className="df-btn is--small" onClick={() => setDeciding({ payout: p, decision: "reject" })}>
+                            Refuser
+                          </button>
+                          <button type="button" className="df-btn is--primary is--small" onClick={() => setDeciding({ payout: p, decision: "approve" })}>
+                            Approuver
+                          </button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+      {deciding && (
+        <DecideDialog
+          {...deciding}
+          onClose={() => setDeciding(null)}
+          onDone={() => {
+            onDone(deciding.decision === "approve" ? "Virement approuvé" : "Virement refusé, le montant est rendu au vendeur");
+            setDeciding(null);
+            reload();
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+function DecideDialog({ payout, decision, onClose, onDone }: { payout: Payout; decision: "approve" | "reject"; onClose: () => void; onDone: () => void }) {
+  const reject = decision === "reject";
+  const [note, setNote] = useState("");
+  const { busy, error, submit } = useSubmit(() => m5.decidePayout(payout.id, decision, note.trim()), onDone);
+  return (
+    <Modal
+      title={reject ? "Refuser ce virement ?" : "Approuver ce virement ?"}
+      subtitle={
+        <>
+          {tnd(payout.amount)} pour <PersonName id={payout.merchantId} />
+        </>
+      }
+      submitLabel={reject ? "Refuser le virement" : "Approuver le virement"}
+      busy={busy}
+      error={error}
+      onClose={onClose}
+      onSubmit={submit}
+    >
+      {!reject && (
+        <p className="df-p">
+          Compte : <b className="text-[var(--df-text)]">{payout.paymentDetails ?? "non précisé"}</b>
+        </p>
+      )}
+      <Field label={reject ? "Raison, visible par le vendeur" : "Remarque (facultatif)"} id="payout-note">
+        <input id="payout-note" autoFocus required={reject} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} className="df-input" />
+      </Field>
+    </Modal>
+  );
+}
+
+function SettleDialog({ onClose, onDone }: { onClose: () => void; onDone: (text: string) => void }) {
   const [orderId, setOrderId] = useState("");
   const [cod, setCod] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<string | null>(null);
-
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
-    setResult(null);
-    const amount = parseAmount(cod);
-    if (!/^[1-9]\d{0,14}$/.test(orderId.trim())) return setError("Indiquez le numéro de la commande, par exemple 1042.");
-    if (Number.isNaN(amount)) return setError("Indiquez le montant encaissé, par exemple 129 ou 129,50.");
-    setBusy(true);
-    setError(null);
-    try {
-      const done = await m5.settle(Number(orderId.trim()), amount);
-      setResult(
-        `Commande ${done.orderId} réglée : fournisseur ${money(done.supplierEarning)}, plateforme ${money(done.platformCommission)}, marchand ${money(done.merchantEarning)}.`
-      );
-      onDone();
-    } catch (cause) {
-      setError(messageOf(cause));
-    } finally {
-      setBusy(false);
-    }
-  }
-
+  const { busy, error, submit } = useSubmit(
+    async () => {
+      const id = orderId.trim().replace(/^#/, "");
+      const amount = parseAmount(cod);
+      if (!/^[1-9]\d{0,14}$/.test(id)) throw new Error("Entrez le numéro de la commande, par exemple 1042.");
+      if (Number.isNaN(amount)) throw new Error("Entrez le montant encaissé, par exemple 129 ou 129,50.");
+      return m5.settle(Number(id), amount);
+    },
+    (s) => onDone(`Commande #${s.orderId} réglée : ${tnd(s.merchantEarning)} pour le vendeur, ${tnd(s.supplierEarning)} pour le fournisseur`)
+  );
   return (
-    <Panel title="Régler une commande livrée">
-      <p className="mb-4 text-sm text-slate-400">
-        Le règlement est automatique à la livraison. Ce formulaire sert si l’événement de M4 n’est pas arrivé.
-      </p>
-      <form onSubmit={submit} noValidate className="grid items-end gap-4 sm:grid-cols-[1fr_1fr_auto]">
-        <label className="text-sm text-slate-300">Numéro de commande
-          <input inputMode="numeric" value={orderId} onChange={(e) => { setOrderId(e.target.value); setError(null); }} className={inputClass} />
-        </label>
-        <label className="text-sm text-slate-300">Montant encaissé (DT)
-          <input inputMode="decimal" value={cod} onChange={(e) => { setCod(e.target.value); setError(null); }} className={inputClass} />
-        </label>
-        <button type="submit" disabled={busy} className={buttonClass}>{busy ? "Règlement…" : "Régler la commande"}</button>
-      </form>
-      {error && <div className="mt-4"><Failure message={error} /></div>}
-      {result && <p role="status" className="mt-4 text-sm text-teal-200">{result}</p>}
-    </Panel>
+    <Modal title="Régler une commande livrée" submitLabel="Régler la commande" busy={busy} error={error} onClose={onClose} onSubmit={submit}>
+      <div className="grid sm:grid-cols-2 gap-4">
+        <Field label="Numéro de commande" id="settle-order">
+          <input id="settle-order" required autoFocus inputMode="numeric" value={orderId} onChange={(e) => setOrderId(e.target.value)} className="df-input" />
+        </Field>
+        <Field label="Montant encaissé (TND)" id="settle-cod">
+          <input id="settle-cod" required inputMode="decimal" value={cod} onChange={(e) => setCod(e.target.value)} className="df-input" />
+        </Field>
+      </div>
+    </Modal>
   );
 }
 
-function Rules() {
-  const load = useCallback(() => m5.rules(), []);
-  const { data, error, reload } = useLoad(load);
+const BASIS: Record<CommissionRuleType, string> = { MARGIN: "Bénéfice du vendeur", SALE: "Prix de vente" };
+
+function Commission({ onDone }: { onDone: (text: string) => void }) {
+  const { data, error, reload } = useLoad(m5.rules);
+  const [adding, setAdding] = useState(false);
+  const today = isoDay(new Date());
+  const active = data?.filter((r) => r.validFrom <= today).sort((a, b) => b.validFrom.localeCompare(a.validFrom) || b.id - a.id)[0];
+  return (
+    <section data-reveal className="df-card overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-4 p-6 pb-3">
+        <h2 className="df-h-s">Commission de la plateforme</h2>
+        <button type="button" className="df-btn is--small" onClick={() => setAdding(true)}>
+          <Plus className="df-btn__icon" /> Changer le taux
+        </button>
+      </div>
+      {error ? (
+        <div className="p-6 pt-0">
+          <ErrorBanner message={error} onRetry={reload} />
+        </div>
+      ) : data?.length === 0 ? (
+        <EmptyState icon={Percent} title="Taux par défaut" hint="Aucun taux n'a encore été choisi. Le taux de départ s'applique au bénéfice du vendeur." />
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="df-table">
+            <thead>
+              <tr>
+                <th>Taux</th>
+                <th>Calculé sur</th>
+                <th>À partir du</th>
+              </tr>
+            </thead>
+            <tbody>
+              {!data && <TableSkeleton columns={3} rows={2} />}
+              {data?.map((r) => (
+                <tr key={r.id}>
+                  <td className="font-bold">
+                    {number(r.rate * 100, { maximumFractionDigits: 2 })} % {r.id === active?.id && <Pill meta={{ label: "Actuel", pill: "is--imported" }} />}
+                  </td>
+                  <td data-label="Calculé sur">{BASIS[r.type]}</td>
+                  <td data-label="À partir du">{r.validFrom.split("-").reverse().join("/")}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {adding && (
+        <RuleDialog
+          today={today}
+          onClose={() => setAdding(false)}
+          onDone={() => {
+            setAdding(false);
+            onDone("Nouveau taux enregistré");
+            reload();
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+function RuleDialog({ today, onClose, onDone }: { today: string; onClose: () => void; onDone: () => void }) {
   const [type, setType] = useState<CommissionRuleType>("MARGIN");
   const [percent, setPercent] = useState("");
-  const [validFrom, setValidFrom] = useState(day(new Date()));
-  const [busy, setBusy] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
-
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
-    const value = parseAmount(percent);
-    if (Number.isNaN(value) || value > 100) return setFormError("Indiquez un taux entre 0,01 et 100 %.");
-    setBusy(true);
-    setFormError(null);
-    try {
-      await m5.addRule({ type, rate: Number((value / 100).toFixed(4)), validFrom });
-      setPercent("");
-      await reload();
-    } catch (cause) {
-      setFormError(messageOf(cause));
-    } finally {
-      setBusy(false);
-    }
-  }
-
+  const [validFrom, setValidFrom] = useState(today);
+  const value = parseAmount(percent);
+  const { busy, error, submit } = useSubmit(async () => {
+    if (Number.isNaN(value) || value > 100) throw new Error("Entrez un taux entre 0,01 et 100 %.");
+    await m5.addRule({ type, rate: Number((value / 100).toFixed(4)), validFrom });
+  }, onDone);
   return (
-    <Panel title="Règles de commission">
-      {error ? (
-        <Failure message={error} onRetry={() => void reload()} />
-      ) : data && data.length > 0 ? (
-        <Table head={["À partir du", "Taux", "Calculé sur"]}>
-          {data.map((rule) => (
-            <tr key={rule.id}>
-              <td className="py-2.5 pr-4">{rule.validFrom.split("-").reverse().join("/")}</td>
-              <td className="py-2.5 pr-4 tabular-nums">{(rule.rate * 100).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} %</td>
-              <td className="py-2.5 pr-4">{rule.type === "SALE" ? "Montant de la vente" : "Marge"}</td>
-            </tr>
-          ))}
-        </Table>
-      ) : data ? (
-        <p className="text-sm text-slate-300">Aucune règle enregistrée : le taux configuré dans M5 s’applique à la marge.</p>
-      ) : (
-        <p className="text-sm text-slate-400">Chargement des règles…</p>
-      )}
-      <form onSubmit={submit} noValidate className="mt-6 grid items-end gap-4 sm:grid-cols-[1fr_8rem_1fr_auto]">
-        <label className="text-sm text-slate-300">Calculée sur
-          <select value={type} onChange={(e) => setType(e.target.value as CommissionRuleType)} className={inputClass}>
-            <option value="MARGIN">Marge</option>
-            <option value="SALE">Montant de la vente</option>
-          </select>
-        </label>
-        <label className="text-sm text-slate-300">Taux (%)
-          <input inputMode="decimal" value={percent} onChange={(e) => { setPercent(e.target.value); setFormError(null); }} className={inputClass} />
-        </label>
-        <label className="text-sm text-slate-300">À partir du
-          <input type="date" min={day(new Date())} value={validFrom} onChange={(e) => setValidFrom(e.target.value)} className={inputClass} />
-        </label>
-        <button type="submit" disabled={busy || !validFrom} className={buttonClass}>Ajouter la règle</button>
-      </form>
-      {formError && <div className="mt-4"><Failure message={formError} /></div>}
-    </Panel>
+    <Modal title="Changer la commission" subtitle="Les commandes déjà payées ne changent pas." submitLabel="Enregistrer" busy={busy} error={error} onClose={onClose} onSubmit={submit}>
+      <div className="grid sm:grid-cols-2 gap-3" role="group" aria-label="Calculée sur">
+        {(Object.keys(BASIS) as CommissionRuleType[]).map((t) => (
+          <button key={t} type="button" className="df-choice" aria-pressed={type === t} onClick={() => setType(t)}>
+            <b className="block">{BASIS[t]}</b>
+            <span className="df-small">{t === "MARGIN" ? "Prix de vente moins prix de gros" : "Tout ce que le client paie"}</span>
+          </button>
+        ))}
+      </div>
+      <div className="grid sm:grid-cols-2 gap-4">
+        <Field label="Taux (%)" id="rule-rate">
+          <input id="rule-rate" required autoFocus inputMode="decimal" value={percent} onChange={(e) => setPercent(e.target.value)} placeholder="10" className="df-input" />
+        </Field>
+        <Field label="À partir du" id="rule-from">
+          <input id="rule-from" type="date" required min={today} value={validFrom} onChange={(e) => setValidFrom(e.target.value)} className="df-input" />
+        </Field>
+      </div>
+    </Modal>
   );
 }

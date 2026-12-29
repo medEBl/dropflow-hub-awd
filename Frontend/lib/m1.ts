@@ -1,7 +1,6 @@
-/**
- * Client de l'API de M1 — Product & Stock Service (contrat : Documentation/contracts/m1-product-stock/).
- * Les appels passent par /api/m1/** (route Next.js) qui ajoute le jeton Keycloak côté serveur.
- */
+/** Produits et stock. */
+import { number } from "./format";
+import { query, requestJson, send } from "./http";
 
 export type ProductStatus = "DRAFT" | "ACTIVE" | "ARCHIVED";
 export type ReservationStatus = "ACTIVE" | "CONSUMED" | "CANCELLED" | "EXPIRED";
@@ -15,7 +14,7 @@ export type MovementType =
   | "RESTOCK"
   | "ADJUSTMENT";
 
-/** physicalStock et reservedStock ne sont renvoyés qu'au fournisseur propriétaire, à l'ADMIN et au SERVICE. */
+/** physicalStock et reservedStock ne sont renvoyés qu'au fournisseur propriétaire et à l'administrateur. */
 export interface Variant {
   sku: string;
   attributes: Record<string, string> | null;
@@ -120,16 +119,16 @@ export interface ListParams {
   inStock?: boolean;
 }
 
-// ---- Libellés et couleurs (classes df-pill du thème partagé) ----
+// ---- Libellés et couleurs ----
 export const STATUS_META: Record<ProductStatus, { label: string; pill: string; hint: string }> = {
-  ACTIVE: { label: "Actif", pill: "is--imported", hint: "Visible des marchands, réservable" },
-  DRAFT: { label: "Brouillon", pill: "is--quarantined", hint: "Visible de son fournisseur seulement" },
-  ARCHIVED: { label: "Archivé", pill: "is--neutral", hint: "Retiré du catalogue, non réservable" },
+  ACTIVE: { label: "En vente", pill: "is--imported", hint: "Visible par tous les vendeurs" },
+  DRAFT: { label: "Brouillon", pill: "is--quarantined", hint: "Visible par le fournisseur seulement" },
+  ARCHIVED: { label: "Archivé", pill: "is--neutral", hint: "Retiré de la vente" },
 };
 
 export const RESERVATION_META: Record<ReservationStatus, { label: string; pill: string }> = {
   ACTIVE: { label: "Active", pill: "is--received" },
-  CONSUMED: { label: "Consommée", pill: "is--imported" },
+  CONSUMED: { label: "Vendue", pill: "is--imported" },
   CANCELLED: { label: "Annulée", pill: "is--neutral" },
   EXPIRED: { label: "Expirée", pill: "is--quarantined" },
 };
@@ -139,16 +138,16 @@ export const MOVEMENT_META: Record<MovementType, { label: string; pill: string; 
   INITIAL_STOCK: { label: "Stock initial", pill: "is--imported", sign: 1 },
   RESTOCK: { label: "Réapprovisionnement", pill: "is--imported", sign: 1 },
   RESERVATION: { label: "Réservation", pill: "is--received", sign: -1 },
-  RELEASE: { label: "Libération", pill: "is--violet", sign: 1 },
-  EXPIRATION: { label: "Expiration", pill: "is--quarantined", sign: 1 },
-  DEDUCTION: { label: "Déduction (commande)", pill: "is--rejected", sign: -1 },
-  DEDUCTION_REVERSAL: { label: "Annulation de déduction", pill: "is--violet", sign: 1 },
-  ADJUSTMENT: { label: "Correction d'inventaire", pill: "is--neutral", sign: 0 },
+  RELEASE: { label: "Fin de réservation", pill: "is--violet", sign: 1 },
+  EXPIRATION: { label: "Réservation expirée", pill: "is--quarantined", sign: 1 },
+  DEDUCTION: { label: "Commande", pill: "is--rejected", sign: -1 },
+  DEDUCTION_REVERSAL: { label: "Commande annulée", pill: "is--violet", sign: 1 },
+  ADJUSTMENT: { label: "Correction de stock", pill: "is--neutral", sign: 0 },
 };
 
 export const CURRENCIES = ["TND", "EUR", "USD"];
 
-// ---- Rôles (mêmes règles que le backend M1 ; noms du realm et alias acceptés) ----
+// ---- Rôles (mêmes règles que le service) ----
 const ALIASES: Record<string, string> = {
   FOURNISSEUR: "SUPPLIER",
   ECOMMERCANT: "MERCHANT",
@@ -172,7 +171,7 @@ export const can = {
   isMerchant: (roles: string[]) => has(roles, "MERCHANT") && !has(roles, "ADMIN"),
 };
 
-/** Rôles autorisés sur les pages /products (middleware). */
+/** Rôles qui ouvrent les pages produits. */
 export const PRODUCT_ROLES = ["SUPPLIER", "MERCHANT", "ADMIN", ...Object.keys(ALIASES)];
 
 // ---- Stock ----
@@ -188,7 +187,7 @@ export function stockLevel(v: Pick<Variant, "availableStock" | "lowStockThreshol
 export const STOCK_META: Record<StockLevel, { label: string; pill: string }> = {
   hidden: { label: "—", pill: "is--neutral" },
   out: { label: "Rupture", pill: "is--rejected" },
-  low: { label: "Stock bas", pill: "is--quarantined" },
+  low: { label: "Stock faible", pill: "is--quarantined" },
   ok: { label: "En stock", pill: "is--imported" },
 };
 
@@ -206,79 +205,20 @@ export const totalAvailable = (p: Product) => p.variants.reduce((sum, v) => sum 
 export function priceRange(p: Product): string {
   const prices = p.variants.map((v) => v.wholesalePrice).filter((x) => typeof x === "number");
   if (prices.length === 0) return "—";
-  const fmt = (n: number) => n.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 3 });
+  const fmt = (n: number) => number(n, { minimumFractionDigits: 2, maximumFractionDigits: 3 });
   const min = Math.min(...prices);
   const max = Math.max(...prices);
   return `${min === max ? fmt(min) : `${fmt(min)} – ${fmt(max)}`} ${p.currency}`;
 }
 
 // ---- Appels ----
-export class M1Error extends Error {
-  constructor(
-    public status: number,
-    message: string,
-    public code?: string,
-    public details?: string[]
-  ) {
-    super(message);
-  }
-}
-
-function parseBody(text: string): unknown {
-  if (!text) return null;
-  try {
-    return JSON.parse(text);
-  } catch {
-    return text;
-  }
-}
-
-/** Appel JSON de l'API M1. Les erreurs RFC 7807 (title / detail / code / errors) deviennent des M1Error lisibles. */
-export async function m1<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const res = await fetch(`/api/m1/${path.replace(/^\//, "")}`, {
-    cache: "no-store",
-    ...init,
-    headers: { "Content-Type": "application/json", ...init.headers },
-  });
-  const body = parseBody(await res.text());
-  if (!res.ok) {
-    const problem = (typeof body === "object" && body ? body : {}) as {
-      title?: string;
-      detail?: string;
-      code?: string;
-      errors?: string[];
-      requestedQty?: number;
-      availableStock?: number;
-      variantSku?: string;
-    };
-    let message = problem.detail || problem.title || `HTTP ${res.status}`;
-    if (problem.code === "INSUFFICIENT_STOCK" && problem.requestedQty != null) {
-      message = `Stock insuffisant${problem.variantSku ? ` pour ${problem.variantSku}` : ""} : demandé ${problem.requestedQty}, disponible ${problem.availableStock ?? 0}.`;
-    }
-    const details = Array.isArray(problem.errors) ? problem.errors : undefined;
-    throw new M1Error(res.status, [message, details?.join(" · ")].filter(Boolean).join(" — "), problem.code, details);
-  }
-  return body as T;
-}
-
-const json = (method: string, body?: unknown, headers?: Record<string, string>): RequestInit => ({
-  method,
-  headers,
-  body: body === undefined ? undefined : JSON.stringify(body),
-});
-
+const m1 = <T>(path: string, init?: RequestInit) => requestJson<T>("m1", path, init);
+const json = send;
 const enc = encodeURIComponent;
 
 export const products = {
-  list: (params: ListParams = {}) => {
-    const qs = new URLSearchParams();
-    Object.entries(params).forEach(([k, v]) => {
-      if (v !== undefined && v !== "" && v !== false) qs.set(k, String(v));
-    });
-    return m1<Page<Product>>(`products${qs.size ? `?${qs}` : ""}`);
-  },
+  list: (params: ListParams = {}) => m1<Page<Product>>(`products${query({ ...params })}`),
   get: (id: string) => m1<Product>(`products/${enc(id.trim())}`),
-  bySku: (sku: string) => m1(`products/sku/${enc(sku.trim())}`),
   create: (body: CreateProduct) => m1<Product>("products", json("POST", body)),
   update: (id: string, body: { name?: string; description?: string; brand?: string; imageUrl?: string; category?: string }) =>
     m1<Product>(`products/${enc(id)}`, json("PUT", body)),
@@ -294,9 +234,6 @@ export const products = {
     m1<Reservation>(`products/${enc(id)}/reserve`, json("POST", body, { "Idempotency-Key": idempotencyKey })),
   reservation: (id: string, reservationId: string) => m1<Reservation>(`products/${enc(id)}/reservations/${enc(reservationId.trim())}`),
   cancelReservation: (id: string, reservationId: string) => m1<Reservation>(`products/${enc(id)}/reservations/${enc(reservationId)}`, json("DELETE")),
-  movements: (id: string, params: { sku?: string; page?: number; size?: number } = {}) => {
-    const qs = new URLSearchParams();
-    Object.entries(params).forEach(([k, v]) => v !== undefined && v !== "" && qs.set(k, String(v)));
-    return m1<Page<Movement>>(`products/${enc(id)}/movements${qs.size ? `?${qs}` : ""}`);
-  },
+  movements: (id: string, params: { sku?: string; page?: number; size?: number } = {}) =>
+    m1<Page<Movement>>(`products/${enc(id)}/movements${query(params)}`),
 };

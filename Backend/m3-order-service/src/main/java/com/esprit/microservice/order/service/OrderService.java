@@ -2,7 +2,6 @@ package com.esprit.microservice.order.service;
 
 import com.esprit.microservice.order.client.DeductRequest;
 import com.esprit.microservice.order.client.DeductResponse;
-import com.esprit.microservice.order.entity.OrderItem;
 import com.esprit.microservice.order.exception.BadRequestException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -21,6 +20,7 @@ import com.esprit.microservice.order.dto.HistoryResponse;
 import com.esprit.microservice.order.dto.OrderMapper;
 import com.esprit.microservice.order.dto.OrderRequest;
 import com.esprit.microservice.order.dto.OrderResponse;
+import com.esprit.microservice.order.dto.UpdateOrderRequest;
 import com.esprit.microservice.order.entity.ConfirmationAttempt;
 import com.esprit.microservice.order.entity.Customer;
 import com.esprit.microservice.order.entity.Order;
@@ -38,7 +38,9 @@ import feign.FeignException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -51,6 +53,9 @@ public class OrderService {
 
     // Nombre d'appels sans reponse avant de pouvoir annuler (regle de la spec)
     public static final int MAX_NO_ANSWER_ATTEMPTS = 3;
+
+    private static final String LOGISTICS_SERVICE = "M4";   // auteur ecrit dans l'historique pour les messages de M4
+    private static final int NOTES_MAX_LENGTH = 255;          // taille de la colonne orders.notes
 
     // Statuts dans lesquels une commande est encore "a appeler"
     private static final Set<OrderStatus> CALLABLE = Set.of(OrderStatus.PENDING_CALL, OrderStatus.TO_CALL_BACK);
@@ -95,6 +100,27 @@ public class OrderService {
         order.addHistory(new OrderStatusHistory(null, OrderStatus.PENDING_CALL, "SYSTEM"));
 
         return OrderMapper.toResponse(orderRepository.save(order));
+    }
+
+    // PUT /api/orders/{id} : corriger le client ou les articles, seulement AVANT la confirmation
+    // (apres, le stock est deduit chez M1 et le colis se prepare chez M4 -> 409).
+    // Ligne verrouillee : une confirmation au meme moment attend la fin de la modification, et inversement.
+    @Transactional
+    public OrderResponse update(Long id, UpdateOrderRequest request, Optional<String> merchantScope) {
+        Order order = findOrderForUpdate(id);
+        requireVisible(order, merchantScope);
+        requireCallable(order);
+
+        Customer customer = order.getCustomer();
+        customer.setFullName(request.customer().fullName());
+        customer.setPhone(request.customer().phone());
+        customer.setAddress(request.customer().address());
+        customer.setCity(request.customer().city());
+
+        order.getItems().clear();                       // orphanRemoval : les anciennes lignes sont supprimees
+        request.items().forEach(item -> order.addItem(OrderMapper.toEntity(item)));
+        order.setTotalAmount(OrderMapper.totalOf(request.items()));   // toujours recalcule, jamais recu
+        return OrderMapper.toResponse(orderRepository.saveAndFlush(order));   // flush : les nouvelles lignes ont leur id
     }
 
     // Appele par le consommateur RabbitMQ : cree la commande a partir d'un import de M2 (deja valide).
@@ -167,14 +193,14 @@ public class OrderService {
     }
 
     // PUT /api/orders/{id}/confirm : confirmer la commande apres l'appel client.
-    // Etape 1 : M1 deduit le stock de chaque article (appel synchrone Feign).
+    // Etape 1 : M1 deduit le stock de chaque produit (appel synchrone Feign), une seule fois par SKU.
     // Etape 2 : seulement si M1 a accepte, on passe la commande a CONFIRMED.
     @Transactional
     public OrderResponse confirm(Long id, ConfirmRequest request) {
         Order order = findOrderForUpdate(id);
         requireCallable(order);
 
-        order.getItems().forEach(item -> deductStock(order, item));
+        quantitiesBySku(order).forEach((product, quantity) -> deductStock(order, product, quantity));
 
         order.getCustomer().setAddress(request.verifiedAddress());   // adresse verifiee pendant l'appel
         order.setNotes(request.notes());
@@ -185,18 +211,31 @@ public class OrderService {
         return OrderMapper.toResponse(saved);
     }
 
+    private record ProductSku(String productId, String sku) {
+    }
+
+    // Additionne les quantites des lignes qui ont le meme produit et le meme SKU.
+    // M1 ne deduit qu'une fois par commande et par SKU (idempotence) : un 2e appel pour une 2e ligne serait pris
+    // pour une repetition (stock faux), ou refuse si la quantite est differente.
+    private static Map<ProductSku, Integer> quantitiesBySku(Order order) {
+        Map<ProductSku, Integer> quantities = new LinkedHashMap<>();   // garde l'ordre des lignes
+        order.getItems().forEach(item -> quantities.merge(
+                new ProductSku(item.getProductId(), item.getVariantSku()), item.getQuantity(), Integer::sum));
+        return quantities;
+    }
+
     // Appelle M1 (avec le jeton SERVICE de M3, voir M1ClientConfig) et traduit ses erreurs en exceptions metier de M3
-    private void deductStock(Order order, OrderItem item) {
-        String productId = item.getProductId();
-        String sku = item.getVariantSku();
+    private void deductStock(Order order, ProductSku product, int quantity) {
+        String productId = product.productId();
+        String sku = product.sku();
         if (sku == null || sku.isBlank()) {
             throw new BadRequestException("L'article " + productId + " n'a pas de variantSku : M1 ne peut pas deduire le stock");
         }
         try {
             DeductResponse response = productClient.deduct(productId,
-                    new DeductRequest(String.valueOf(order.getId()), sku, item.getQuantity(), order.getMerchantId()));
+                    new DeductRequest(String.valueOf(order.getId()), sku, quantity, order.getMerchantId()));
             log.info("M1 : stock deduit pour la commande {} ({} / {} x{}, source {}, deja deduit = {})",
-                    order.getId(), productId, sku, item.getQuantity(), response.source(), response.duplicate());
+                    order.getId(), productId, sku, quantity, response.source(), response.duplicate());
         } catch (FeignException.Conflict e) {                 // 409 de M1 (INSUFFICIENT_STOCK...)
             String code = m1Code(e);
             throw new ConflictException("INSUFFICIENT_STOCK".equals(code)
@@ -256,21 +295,59 @@ public class OrderService {
     @Transactional
     public OrderResponse close(Long id, CloseRequest request) {
         Order order = findOrderForUpdate(id);
-        if (order.getStatus() != OrderStatus.CONFIRMED) {   // on ne cloture qu'une commande confirmee
-            throw new ConflictException("Cloture impossible : la commande " + id
-                    + " est au statut " + order.getStatus());
-        }
+        requireConfirmed(order, "Cloture");   // on ne cloture qu'une commande confirmee
         changeStatus(order, OrderStatus.CLOSED, request.agentId());
         return OrderMapper.toResponse(orderRepository.save(order));
+    }
+
+    // ---------- resultat de la livraison (messages de M4) ----------
+    // Ces deux methodes renvoient true si la commande a change, false s'il n'y a rien a faire (doublon...).
+    // Elles prennent le meme verrou que l'API : un clic sur "Cloturer" au meme moment ne pose pas de probleme.
+
+    // shipment.delivered : le colis est livre -> CLOSED
+    @Transactional
+    public boolean closeDelivered(Long id) {
+        Order order = findOrderForUpdate(id);
+        if (order.getStatus() == OrderStatus.CLOSED) {      // message recu deux fois, ou deja cloturee a la main
+            return false;
+        }
+        requireConfirmed(order, "Cloture");
+        changeStatus(order, OrderStatus.CLOSED, LOGISTICS_SERVICE);
+        orderRepository.save(order);
+        return true;
+    }
+
+    // shipment.failed : la livraison a echoue -> CANCELLED, et ORDER_CANCELLED demande a M1 de rendre le stock
+    @Transactional
+    public boolean cancelAfterFailedDelivery(Long id, String reason) {
+        Order order = findOrderForUpdate(id);
+        // CANCELLED : message recu deux fois, M1 a deja rendu le stock.
+        // CLOSED : la commande est deja livree, donc c'est le colis de remplacement d'un echange (M6) qui a echoue.
+        if (order.getStatus() == OrderStatus.CANCELLED || order.getStatus() == OrderStatus.CLOSED) {
+            return false;
+        }
+        requireConfirmed(order, "Annulation apres livraison");
+        String notes = "Echec de livraison : " + (reason == null || reason.isBlank() ? "raison inconnue" : reason.trim());
+        order.setNotes(notes.substring(0, Math.min(notes.length(), NOTES_MAX_LENGTH)));
+        changeStatus(order, OrderStatus.CANCELLED, LOGISTICS_SERVICE);
+        eventProducer.publishOrderCancelled(orderRepository.save(order));   // M1 (remise en stock) et M7
+        return true;
     }
 
     // ---------- methodes privees ----------
 
     // La commande d'un autre marchand repond 404, comme si elle n'existait pas (merchantScope vide = personnel)
     private Order findVisibleOrder(Long id, Optional<String> merchantScope) {
-        return orderRepository.findById(id)
-                .filter(order -> merchantScope.map(own -> own.equals(order.getMerchantId())).orElse(true))
+        Order order = orderRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Commande introuvable : " + id));
+        requireVisible(order, merchantScope);
+        return order;
+    }
+
+    private void requireVisible(Order order, Optional<String> merchantScope) {
+        if (merchantScope.isPresent() && !merchantScope.get().equals(order.getMerchantId())) {
+            throw new ResourceNotFoundException("Commande introuvable : " + order.getId());
+        }
     }
 
     // Meme recherche, mais la ligne est verrouillee jusqu'au commit (voir OrderRepository.findByIdForUpdate)
@@ -283,6 +360,13 @@ public class OrderService {
         if (!CALLABLE.contains(order.getStatus())) {
             throw new ConflictException("La commande " + order.getId()
                     + " est deja au statut " + order.getStatus());
+        }
+    }
+
+    private void requireConfirmed(Order order, String action) {
+        if (order.getStatus() != OrderStatus.CONFIRMED) {
+            throw new ConflictException(action + " impossible : la commande " + order.getId()
+                    + " est au statut " + order.getStatus());
         }
     }
 

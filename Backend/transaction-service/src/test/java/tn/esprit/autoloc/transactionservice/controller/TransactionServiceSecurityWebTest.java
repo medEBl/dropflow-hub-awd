@@ -35,6 +35,7 @@ import tn.esprit.autoloc.transactionservice.dto.PayoutResponseDTO;
 import tn.esprit.autoloc.transactionservice.dto.WalletResponseDTO;
 import tn.esprit.autoloc.transactionservice.enums.PayoutStatus;
 import tn.esprit.autoloc.transactionservice.exception.DependencyUnavailableException;
+import tn.esprit.autoloc.transactionservice.exception.InvalidPayoutStatusTransitionException;
 import tn.esprit.autoloc.transactionservice.exception.OrderAlreadySettledException;
 import tn.esprit.autoloc.transactionservice.service.CommissionService;
 import tn.esprit.autoloc.transactionservice.service.DeliveredOrderService;
@@ -186,6 +187,15 @@ class TransactionServiceSecurityWebTest {
         verify(payoutService).list("mrc_007", null);
         mvc.perform(get("/api/payouts?status=REQUESTED").header("Authorization", finance)).andExpect(status().isOk());
         verify(payoutService).list(null, PayoutStatus.REQUESTED);
+    }
+
+    @Test
+    void approvingAPayoutAlreadyDecidedAnswers409() throws Exception {
+        String finance = "Bearer " + token(TEST_KEYS, "fin", "FINANCE_AGENT", null, null);
+        when(payoutService.decide(3L, PayoutStatus.APPROVED, null))
+                .thenThrow(new InvalidPayoutStatusTransitionException("Payout is already APPROVED"));
+
+        mvc.perform(put("/api/payouts/3/approve").header("Authorization", finance)).andExpect(status().isConflict());
     }
 
     @Test

@@ -37,7 +37,7 @@ public class SecurityConfig {
     // Accessibles sans token : Swagger, sante et infos du service
     private static final String[] PUBLIC = {
             "/actuator/health/**", "/actuator/info", "/error",
-            "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html"
+            "/api/orders/v3/api-docs/**", "/api/orders/swagger-ui/**", "/api/orders/swagger-ui.html"
     };
 
     @Bean
@@ -62,6 +62,8 @@ public class SecurityConfig {
                         .hasAnyRole(AGENT, ADMIN)
                 // Cloture apres livraison
                 .requestMatchers(HttpMethod.PUT, "/api/orders/*/close").hasAnyRole(LOGISTICS, ADMIN)
+                // Modification avant la confirmation (un marchand : ses commandes seulement, voir OrderService.update)
+                .requestMatchers(HttpMethod.PUT, "/api/orders/*").hasAnyRole(MERCHANT, AGENT, ADMIN)
                 // Creation d'une commande
                 .requestMatchers(HttpMethod.POST, "/api/orders").hasAnyRole(MERCHANT, AGENT, ADMIN)
                 // Lecture (liste, detail, historique) ; M6 appelle GET /api/orders/{id} avec le token de son utilisateur

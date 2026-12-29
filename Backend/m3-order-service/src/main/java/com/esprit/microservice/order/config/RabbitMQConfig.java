@@ -40,6 +40,12 @@ public class RabbitMQConfig {
     public static final String ORDER_IMPORTED_KEY = "orders.imported";
     public static final String ORDERS_IMPORTED_QUEUE = "m3.orders.imported";
 
+    // M4 -> M3 : resultat de la livraison (files que M3 CONSOMME ; M4 ne les declare pas)
+    public static final String SHIPMENT_DELIVERED_KEY = "shipment.delivered";   // colis livre -> CLOSED
+    public static final String SHIPMENT_DELIVERED_QUEUE = "m3.shipment.delivered";
+    public static final String SHIPMENT_FAILED_KEY = "shipment.failed";         // echec -> CANCELLED
+    public static final String SHIPMENT_FAILED_QUEUE = "m3.shipment.failed";
+
     // M3 -> autres : cles sur lesquelles M3 PUBLIE
     public static final String ORDER_CONFIRMED_KEY = "orders.confirmed";   // M4 (livraison), M7 (notifications)
     public static final String ORDER_CANCELLED_KEY = "orders.cancelled";   // M1 (remise en stock), M7
@@ -55,7 +61,7 @@ public class RabbitMQConfig {
     }
 
     // Toutes les files de M3 et des destinataires. Les noms des files de M4 et M7 sont des reglages
-    // (application.properties) : a valider avec leurs responsables, faciles a renommer.
+    // (application.properties) ; M4 et M7 utilisent bien ces noms.
     @Bean
     public Declarables m3Topology(TopicExchange dropflowExchange, DirectExchange deadLetterExchange,
                                   @Value("${dropflow.messaging.queues.m1-cancelled:m1.orders.cancelled}") String m1Cancelled,
@@ -64,6 +70,8 @@ public class RabbitMQConfig {
                                   @Value("${dropflow.messaging.queues.m7-cancelled:m7.orders.cancelled}") String m7Cancelled) {
         List<Declarable> all = new ArrayList<>();
         all.addAll(queueWithDeadLetter(ORDERS_IMPORTED_QUEUE, ORDER_IMPORTED_KEY, dropflowExchange, deadLetterExchange));
+        all.addAll(queueWithDeadLetter(SHIPMENT_DELIVERED_QUEUE, SHIPMENT_DELIVERED_KEY, dropflowExchange, deadLetterExchange));
+        all.addAll(queueWithDeadLetter(SHIPMENT_FAILED_QUEUE, SHIPMENT_FAILED_KEY, dropflowExchange, deadLetterExchange));
         all.addAll(queueWithDeadLetter(m1Cancelled, ORDER_CANCELLED_KEY, dropflowExchange, deadLetterExchange));
         all.addAll(queueWithDeadLetter(m4Confirmed, ORDER_CONFIRMED_KEY, dropflowExchange, deadLetterExchange));
         all.addAll(queueWithDeadLetter(m7Confirmed, ORDER_CONFIRMED_KEY, dropflowExchange, deadLetterExchange));

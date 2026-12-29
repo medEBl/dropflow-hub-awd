@@ -1,3 +1,6 @@
+/** Portefeuilles, virements et rapports. */
+import { ApiError, query, requestJson, send } from "./http";
+
 export const STAFF_ROLES = ["ADMIN", "FINANCE_AGENT"];
 export const MERCHANT_ROLES = ["MERCHANT", "ECOMMERCANT"];
 export const SUPPLIER_ROLES = ["SUPPLIER", "FOURNISSEUR"];
@@ -58,63 +61,53 @@ export interface Settlement {
   merchantEarning: number;
 }
 
-export class M5Error extends Error {
-  constructor(public status: number, message: string) {
-    super(message);
-  }
-}
+export const PAYOUT_META: Record<PayoutStatus, { label: string; pill: string }> = {
+  REQUESTED: { label: "En attente", pill: "is--quarantined" },
+  APPROVED: { label: "Approuvé", pill: "is--imported" },
+  PAID: { label: "Payé", pill: "is--imported" },
+  REJECTED: { label: "Refusé", pill: "is--rejected" },
+  CANCELLED: { label: "Annulé", pill: "is--neutral" },
+};
 
-/** Spring Security répond 401 et 403 sans corps. */
-function fallback(status: number) {
-  if (status === 401) return "Votre session a expiré. Reconnectez-vous.";
-  if (status === 403) return "Votre compte n’a pas accès à ces données financières.";
-  return `Le service financier a répondu avec une erreur (HTTP ${status}).`;
-}
+const MOVEMENT_LABEL: Record<string, string> = {
+  SUPPLIER_EARNING: "Vente livrée",
+  MERCHANT_EARNING: "Bénéfice de vente",
+  PLATFORM_COMMISSION: "Commission",
+  REFUND: "Remboursement",
+  RESERVATION: "Virement demandé",
+  PAID: "Virement payé",
+  REJECTED: "Virement refusé, montant rendu",
+  CANCELLED: "Virement annulé, montant rendu",
+};
+export const movementLabel = (m: Movement) => MOVEMENT_LABEL[(m.payoutId ? m.status : m.transactionType) ?? ""] ?? "Mouvement";
 
-async function call<T>(path: string, method = "GET", body?: unknown): Promise<T> {
-  let response: Response;
-  try {
-    response = await fetch(`/api/m5/${path}`, {
-      method,
-      cache: "no-store",
-      headers: { Accept: "application/json", "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-  } catch {
-    throw new M5Error(0, "Connexion impossible. Vérifiez le réseau puis réessayez.");
-  }
-  const text = await response.text();
-  let parsed: unknown = null;
-  try {
-    parsed = text ? JSON.parse(text) : null;
-  } catch {
-    parsed = null;
-  }
-  if (!response.ok) {
-    const problem = (parsed ?? {}) as { title?: string; detail?: string; message?: string };
-    throw new M5Error(response.status, problem.detail || problem.message || problem.title || fallback(response.status));
-  }
-  return parsed as T;
-}
+/** « 12,50 » ou « 12.50 » ; NaN si ce n'est pas un montant positif avec deux décimales au plus. */
+export const parseAmount = (value: string) => (/^\d{1,10}([.,]\d{1,2})?$/.test(value.trim()) ? Number(value.trim().replace(",", ".")) || NaN : NaN);
+
+/** Date locale AAAA-MM-JJ (toISOString donnerait la veille juste après minuit). */
+export const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+const call = <T>(path: string, method: "GET" | "POST" | "PUT" = "GET", body?: unknown) =>
+  requestJson<T>("m5", path, method === "GET" ? undefined : send(method, body));
 
 const id = encodeURIComponent;
 
 export const m5 = {
-  /** null tant qu'aucune commande n'a été réglée : M5 crée le wallet au premier règlement. */
+  /** null tant qu'aucune commande n'a été réglée : le portefeuille est créé au premier règlement. */
   wallet: (ownerId: string) =>
     call<Wallet>(`wallets/${id(ownerId)}`).catch((error) => {
-      if (error instanceof M5Error && error.status === 404) return null;
+      if (error instanceof ApiError && error.status === 404) return null;
       throw error;
     }),
   history: (kind: "merchant" | "supplier", ownerId: string) =>
     call<Movement[]>(`transactions/${kind}/${id(ownerId)}/history`),
-  payouts: (status?: PayoutStatus) => call<Payout[]>(`payouts${status ? `?status=${status}` : ""}`),
+  payouts: (status?: PayoutStatus) => call<Payout[]>(`payouts${query({ status })}`),
   requestPayout: (body: { amount: number; paymentMethod: string; paymentDetails: string; idempotencyKey: string }) =>
     call<Payout>("payouts", "POST", body),
   decidePayout: (payoutId: number, decision: "approve" | "reject", note?: string) =>
     call<Payout>(`payouts/${payoutId}/${decision}`, "PUT", { note: note || null }),
   report: (from: string, to: string) =>
-    call<FinancialReport>(`transactions/platform/report?from=${id(from)}&to=${id(to)}`),
+    call<FinancialReport>(`transactions/platform/report${query({ from, to })}`),
   rules: () => call<CommissionRule[]>("transactions/platform/commission-rules"),
   addRule: (body: { type: CommissionRuleType; rate: number; validFrom: string }) =>
     call<CommissionRule>("transactions/platform/commission-rules", "POST", body),

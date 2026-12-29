@@ -1,12 +1,11 @@
-/**
- * Client de l'API de M4 — logistique-service (contrat : Backend/m4-logistics-service/README.md).
- * Les appels passent par /api/m4/** (route Next.js) qui ajoute le jeton Keycloak côté serveur.
- * L'agent qui agit est celui du jeton : M4 ignore le logisticsAgentId du corps quand la sécurité est active.
- */
+/** Colis et livraisons. */
+import { requestJson, requestText, send } from "./http";
+
+export { ApiError as M4Error, SESSION_EXPIRED } from "./http";
 
 export type ParcelStatus = "TO_COLLECT" | "COLLECTED" | "PACKED" | "IN_TRANSIT" | "DELIVERED" | "FAILED" | "ANOMALY";
 
-/** quantity : null si M3 n'a transmis que le premier article, sans quantité. */
+/** quantity : null si la quantité n'est pas connue. */
 export interface ParcelItem {
   productId: string | null;
   sku: string | null;
@@ -58,7 +57,6 @@ export const PIPELINE: ParcelStatus[] = ["TO_COLLECT", "COLLECTED", "PACKED", "I
 export const INCIDENTS: ParcelStatus[] = ["FAILED", "ANOMALY"];
 export const STATUSES: ParcelStatus[] = [...PIPELINE, ...INCIDENTS];
 
-/** Pastilles du thème commun (classes df-pill de app/integrations/flow.css). */
 export const STATUS_META: Record<ParcelStatus, { label: string; pill: string; color: string }> = {
   TO_COLLECT: { label: "À collecter", pill: "is--quarantined", color: "var(--df-amber)" },
   COLLECTED: { label: "Collecté", pill: "is--violet", color: "var(--df-accent)" },
@@ -71,7 +69,7 @@ export const STATUS_META: Record<ParcelStatus, { label: string; pill: string; co
 
 export type ParcelAction = "collect" | "pack" | "ship" | "deliver";
 
-/** Prochaine action possible sur un colis (mêmes transitions que Shipment.java) ; null si le parcours est terminé. */
+/** Prochaine action possible sur un colis ; null si le parcours est terminé. */
 export function nextAction(status: ParcelStatus): ParcelAction | null {
   switch (status) {
     case "TO_COLLECT":
@@ -94,7 +92,7 @@ export const ACTION_LABEL: Record<ParcelAction, string> = {
   deliver: "Livrer",
 };
 
-// ---- Rôles (mêmes règles que SecurityConfig de M4 ; noms du realm dropflow) ----
+// ---- Rôles (mêmes règles que le service) ----
 /** Rôles qui ouvrent la page : lecture des colis. */
 export const LOGISTICS_ROLES = ["LOGISTICS", "ADMIN", "AGENT", "SUPPORT", "FINANCE_AGENT", "MERCHANT"];
 const STAFF_ROLES = LOGISTICS_ROLES.filter((r) => r !== "MERCHANT");
@@ -105,77 +103,27 @@ export const can = {
   read: (roles: string[]) => has(roles, LOGISTICS_ROLES),
   /** Collectes, emballage, expédition, livraison, bordereau. */
   act: (roles: string[]) => has(roles, ["LOGISTICS", "ADMIN"]),
-  /** Le personnel voit tous les marchands ; un marchand seul ne voit que ses colis (règle de M4). */
+  /** Le personnel voit tous les marchands ; un marchand seul ne voit que ses colis. */
   allMerchants: (roles: string[]) => has(roles, STAFF_ROLES),
 };
 
 // ---- Appels ----
-/** Tout 401 : le site garde son cookie 30 jours, mais Keycloak ferme la session bien avant (voir ui.tsx, LoadError). */
-export const SESSION_EXPIRED = "Votre session a expiré. Reconnectez-vous pour continuer.";
+const json = <T>(path: string, init?: RequestInit) => requestJson<T>("m4", path, init);
 
-export class M4Error extends Error {
-  constructor(
-    public status: number,
-    message: string
-  ) {
-    super(message);
-  }
-}
-
-interface Problem {
-  title?: string;
-  detail?: string;
-  message?: string;
-  errors?: Record<string, string>;
-}
-
-function problemMessage(status: number, text: string): string {
-  let problem: Problem = {};
-  try {
-    problem = (JSON.parse(text) ?? {}) as Problem;
-  } catch {
-    // corps non JSON : message par défaut
-  }
-  if (status === 403) return "Votre rôle ne permet pas cette action (LOGISTICS ou ADMIN requis).";
-  if (status === 409) return "Action impossible : le statut du colis a changé entre-temps. La page a été actualisée.";
-  if (problem.errors) return Object.entries(problem.errors).map(([field, m]) => `${field} : ${m}`).join(" · ");
-  return problem.detail || problem.message || problem.title || `Erreur HTTP ${status}`;
-}
-
-/** Appel de l'API M4 par le relais. Les erreurs (application/problem+json) deviennent des M4Error lisibles. */
-async function request(path: string, init: RequestInit = {}): Promise<string> {
-  const res = await fetch(`/api/m4/${path}`, {
-    cache: "no-store",
-    ...init,
-    headers: { "Content-Type": "application/json", ...init.headers },
-  });
-  // Sans session, le middleware commun redirige vers /login : fetch suit et recevrait la page HTML
-  if (res.status === 401 || res.redirected) throw new M4Error(401, SESSION_EXPIRED);
-  const text = await res.text();
-  if (!res.ok) throw new M4Error(res.status, problemMessage(res.status, text));
-  return text;
-}
-
-const json = async <T>(path: string, init?: RequestInit) => JSON.parse(await request(path, init)) as T;
-const put = (body?: unknown): RequestInit => ({ method: "PUT", body: body === undefined ? undefined : JSON.stringify(body) });
-
-/** Exigé par la validation du corps de /pack ; M4 le remplace par l'utilisateur du jeton. */
+/** Champ obligatoire, remplacé côté service par l'utilisateur connecté. */
 const AGENT = "web";
 
 export const logistics = {
   parcels: () => json<Parcel[]>("logistics/parcels"),
   parcel: (id: number | string) => json<Parcel>(`logistics/parcels/${id}`),
   /** Bordereau d'expédition, en texte. */
-  label: (id: number) => request(`logistics/parcels/${id}/label`),
+  label: (id: number) => requestText("m4", `logistics/parcels/${id}/label`),
   pickups: (status: Pickup["status"] = "TO_COLLECT") => json<Pickup[]>(`logistics/pickups?status=${status}`),
   collect: (pickupId: number, productAvailable: boolean, notes?: string) =>
-    json<Pickup>(`logistics/pickups/${pickupId}/collect`, put({ productAvailable, notes })),
+    json<Pickup>(`logistics/pickups/${pickupId}/collect`, send("PUT", { productAvailable, notes })),
   pack: (id: number, body: PackParcel) =>
-    json<{ trackingNumber: string }>(`logistics/parcels/${id}/pack`, {
-      method: "POST",
-      body: JSON.stringify({ logisticsAgentId: AGENT, ...body }),
-    }),
-  ship: (id: number) => json<Parcel>(`logistics/parcels/${id}/ship`, put()),
-  deliver: (id: number, codCollected?: number) => json<Parcel>(`logistics/parcels/${id}/deliver`, put({ codCollected })),
-  fail: (id: number, reason: string) => json<Parcel>(`logistics/parcels/${id}/fail`, put({ reason })),
+    json<{ trackingNumber: string }>(`logistics/parcels/${id}/pack`, send("POST", { logisticsAgentId: AGENT, ...body })),
+  ship: (id: number) => json<Parcel>(`logistics/parcels/${id}/ship`, send("PUT")),
+  deliver: (id: number, codCollected?: number) => json<Parcel>(`logistics/parcels/${id}/deliver`, send("PUT", { codCollected })),
+  fail: (id: number, reason: string) => json<Parcel>(`logistics/parcels/${id}/fail`, send("PUT", { reason })),
 };

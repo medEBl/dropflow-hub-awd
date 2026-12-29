@@ -1,6 +1,5 @@
 import "server-only";
 import { Auth } from "@auth/core";
-import { headers } from "next/headers";
 import type { Session } from "next-auth";
 import type { NextResponse } from "next/server";
 import { authConfig } from "@/auth";
@@ -8,11 +7,13 @@ import { authConfig } from "@/auth";
 export interface ServerAuthContext {
   session: Session | null;
   accessToken?: string;
+  idToken?: string;
   setCookies: string[];
 }
 
 export async function getServerAuthContext(request: Request): Promise<ServerAuthContext> {
   let accessToken: string | undefined;
+  let idToken: string | undefined;
   const callbacks = authConfig.callbacks ?? {};
   const sessionCallback = callbacks.session;
   if (!sessionCallback) {
@@ -41,6 +42,7 @@ export async function getServerAuthContext(request: Request): Promise<ServerAuth
             && typeof params.token.accessToken === "string"
             ? params.token.accessToken
             : undefined;
+          idToken = params.token.idToken as string | undefined;
         }
         return sessionCallback(params);
       },
@@ -50,19 +52,9 @@ export async function getServerAuthContext(request: Request): Promise<ServerAuth
   return {
     session: await response.json() as Session | null,
     accessToken,
+    idToken,
     setCookies: response.headers.getSetCookie(),
   };
-}
-
-export async function getServerAuthContextFromHeaders(): Promise<ServerAuthContext> {
-  const incomingHeaders = await headers();
-  const host = incomingHeaders.get("x-forwarded-host") ?? incomingHeaders.get("host") ?? "localhost";
-  const protocol = incomingHeaders.get("x-forwarded-proto") ?? "http";
-  const requestHeaders = new Headers();
-  const cookie = incomingHeaders.get("cookie");
-  if (cookie) requestHeaders.set("cookie", cookie);
-
-  return getServerAuthContext(new Request(`${protocol}://${host}/`, { headers: requestHeaders }));
 }
 
 export function withAuthCookies<T extends NextResponse>(response: T, cookies: string[]): T {
