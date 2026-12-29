@@ -96,7 +96,7 @@ class LogisticsApiSecurityTest {
 
     @Test
     void healthAndSwaggerStayPublic() throws Exception {
-        mvc.perform(get("/v3/api-docs")).andExpect(status().isOk());
+        mvc.perform(get("/api/logistics/v3/api-docs")).andExpect(status().isOk());
         mvc.perform(get("/actuator/info")).andExpect(status().isOk());
         mvc.perform(get("/actuator/metrics")).andExpect(status().isUnauthorized());
     }
@@ -114,6 +114,8 @@ class LogisticsApiSecurityTest {
         as(user, HttpMethod.PUT, "/api/logistics/parcels/999/deliver", "{}").andExpect(status().is(expected));
         as(user, HttpMethod.PUT, "/api/logistics/parcels/999/fail", "{\"reason\":\"x\"}").andExpect(status().is(expected));
         as(user, HttpMethod.GET, "/api/logistics/parcels/999/label", "").andExpect(status().is(expected));
+        as(user, HttpMethod.GET, "/api/logistics/parcels/999/recipient", "").andExpect(status().is(expected));
+        as(user, HttpMethod.DELETE, "/api/logistics/carriers/999", "").andExpect(status().is(expected));
         as(user, HttpMethod.GET, "/api/logistics/pickups", "").andExpect(status().is(expected == 404 ? 200 : 403));
     }
 

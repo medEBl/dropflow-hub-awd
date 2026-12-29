@@ -46,7 +46,7 @@ M2 Intégration ─► M3 Commandes ─(ORDER_CONFIRMED)─► M4 Logistique ─
 - **Acteurs :** Agent logistique (rôle JWT `LOGISTICS_AGENT`), Fournisseur (`SUPPLIER`, sur ses collectes).
 - **Données propres (slide 12) :** collectes fournisseur (`PickupRequest`) et colis (`Shipment`).
 - **Base :** PostgreSQL `logistics_db`, dédiée à M4 (slide 13).
-- **Communique avec :** M3, M5, M6, M7, **uniquement en asynchrone** via RabbitMQ (slides 14, 15, 35).
+- **Communique avec :** M3, M5, M6, M7, en **asynchrone** via RabbitMQ (slides 14, 15, 35) ; un seul appel **synchrone**, vers M3, pour l'adresse du client (§9).
 
 ---
 
@@ -77,9 +77,9 @@ m4-logistics-service/
 ├── src/
 │   ├── main/java/com/dropflow/logistics/
 │   │   ├── LogisticsApplication.java
-│   │   ├── client/        (vide, documenté : M4 n'a pas d'appel OpenFeign)
-│   │   ├── config/        RabbitMQConfig, OpenApiConfig
-│   │   ├── controller/    PickupController, ParcelController
+│   │   ├── client/        OrderClient (OpenFeign vers M3), repli et relais du token
+│   │   ├── config/        RabbitMQConfig, OpenApiConfig, LogisticsProperties (Config Server)
+│   │   ├── controller/    PickupController, ParcelController, CarrierController
 │   │   ├── dto/           requêtes / réponses HTTP (records Java)
 │   │   ├── entity/        Shipment, PickupRequest, Carrier, Package, QualityCheck
 │   │   ├── enums/         ShipmentStatus, PickupStatus, CarrierType, CheckResult, ShipmentType
@@ -112,7 +112,7 @@ m4-logistics-service/
 | 33 | Unicité des numéros de bordereau (`trackingNumber`) | `@UniqueConstraint uk_shipment_tracking` |
 | 34 | Entrées : `ORDER_CONFIRMED` (M3), `EXCHANGE_APPROVED` (M6) ; sorties : `PARCEL_DELIVERED` (M5), `SHIPMENT_STATUS_UPDATED` (M7) | `event/`, `LogisticsEventConsumer`, `LogisticsEventProducer` |
 | 35 | Les 5 endpoints et leurs codes de statut | `PickupController`, `ParcelController` |
-| 35 | « Découplage total » : aucune indisponibilité externe ne bloque l'entrepôt | M4 n'a **aucun** appel OpenFeign ; voir §9 |
+| 35 | « Découplage total » : aucune indisponibilité externe ne bloque l'entrepôt | collecte, emballage, expédition et livraison n'appellent personne ; seul le bordereau lit M3, avec un repli (§9) |
 | 35 | « ACK manuel uniquement après insertion PostgreSQL » | `acknowledge-mode=manual` + `basicAck` après le commit |
 | 36 | JSON de `pack` (`logisticsAgentId`, `carrierName`, `packageWeightGrams`) → `201 {trackingNumber: "TN-994812", status: "PACKED"}` | `PackRequest`, `PackResponse`, format `TN-` + 6 chiffres |
 | 36 | JSON de `PARCEL_DELIVERED` (`orderId`, `trackingNumber`, `codCollected`, `deliveredAt`) sur `dropflow.parcels.delivered` | `ParcelDeliveredEvent` |
@@ -344,7 +344,10 @@ Base : `http://localhost:8084` (ou via la Gateway `http://localhost:8080`).
 | GET | `/api/logistics/parcels?status=` | Lister / filtrer les colis | 200 |
 | GET | `/api/logistics/parcels/{id}` | Suivre un colis | 200, 404 |
 | PUT | `/api/logistics/parcels/{id}/fail` | Livraison échouée (slide 6) | 200, 400, 404, 409 |
-| GET | `/api/logistics/parcels/{id}/label` | Bordereau d'expédition | 200, 404, 409 |
+| GET | `/api/logistics/parcels/{id}/label` | Bordereau d'expédition, avec l'adresse du client | 200, 404, 409 |
+| GET | `/api/logistics/parcels/{id}/recipient` | Client à livrer, lu chez M3 | 200, 404, 503 |
+| GET, POST | `/api/logistics/carriers` | Lister, ajouter un transporteur | 200, **201**, 400, 409 |
+| GET, PUT, DELETE | `/api/logistics/carriers/{id}` | Lire, modifier, supprimer un transporteur | 200, **204**, 400, 404, 409 |
 
 **Exemple (slide 36)**
 
@@ -374,7 +377,7 @@ Chaque requête porte un token du realm `dropflow` (`Authorization: Bearer …`)
 | Endpoint | Rôles |
 |---|---|
 | `GET /parcels`, `GET /parcels/{id}` | `LOGISTICS`, `ADMIN`, `AGENT`, `SUPPORT`, `FINANCE_AGENT`, `SERVICE`, `MERCHANT` (ses colis seulement, sinon 404) |
-| `GET /pickups`, `PUT /pickups/{id}/collect`, `POST /parcels/{id}/pack`, `GET /parcels/{id}/label`, `PUT /parcels/{id}/ship`, `/deliver`, `/fail` | `LOGISTICS`, `ADMIN` |
+| `GET /pickups`, `PUT /pickups/{id}/collect`, `POST /parcels/{id}/pack`, `GET /parcels/{id}/label`, `/recipient`, `/carriers/**`, `PUT /parcels/{id}/ship`, `/deliver`, `/fail` | `LOGISTICS`, `ADMIN` |
 | `/actuator/health`, `/actuator/info`, Swagger | sans token |
 
 - Pas de token, token expiré ou invalide : **401**. Token valide mais mauvais rôle : **403** (RFC 7807).
@@ -387,7 +390,7 @@ Chaque requête porte un token du realm `dropflow` (`Authorization: Bearer …`)
 les boutons d'action ; les autres rôles consultent. Les appels passent par `/api/m4/**` (Next.js), qui ajoute le token Keycloak et
 appelle la Gateway ; `M4_API_URL=http://localhost:8084` dans `Frontend/.env.local` vise M4 en direct.
 
-Documentation interactive : **http://localhost:8084/swagger-ui.html** (bouton **Authorize** : `logistic1`, client `dropflow-swagger`)
+Documentation interactive : **http://localhost:8080/api/logistics/swagger-ui/index.html** (via la Gateway ; en direct : même chemin sur le port 8084) (bouton **Authorize** : `logistic1`, client `dropflow-swagger`)
 
 ---
 
@@ -437,7 +440,9 @@ et déclare `m4.orders.confirmed` ; M6 publie `exchange.approved` ; M5 lie `drop
 
 | Panne | Comportement de M4 |
 |---|---|
-| **M3 ou M6 arrêtés** | Aucun impact : M4 ne les appelle jamais. Il traite les colis déjà reçus. |
+| **M3 arrêté** | Collecte, emballage, expédition et livraison continuent. Le bordereau est imprimé sans l'adresse ; `GET /parcels/{id}/recipient` répond 503. Si la moitié des derniers appels échouent (dès 5 appels), le circuit s'ouvre : réponse immédiate, nouvel essai 20 s plus tard. |
+| **M6 arrêté** | Aucun impact : M4 ne l'appelle jamais. |
+| **Config Server arrêté** | M4 démarre avec les mêmes valeurs par défaut (`application.properties`). |
 | **M5 arrêté** | `PARCEL_DELIVERED` attend dans la file durable de M5. Le livreur valide la livraison normalement. |
 | **M4 arrêté** | `ORDER_CONFIRMED` reste dans `m4.orders.confirmed` jusqu'à son redémarrage (ACK manuel). |
 | **M4 plante pendant le traitement** | Pas d'ACK → RabbitMQ redélivre → l'idempotence évite le doublon. |
@@ -445,9 +450,23 @@ et déclare `m4.orders.confirmed` ; M6 publie `exchange.approved` ; M5 lie `drop
 | **RabbitMQ arrêté** | Les endpoints REST marchent toujours (données en PostgreSQL) ; l'échec de publication est journalisé. Limite connue, corrigée plus tard par le pattern **Outbox** (comme M2, slide 27). |
 | **PostgreSQL arrêté** | Le consommateur échoue avant l'ACK → message rejeté en DLQ, rien n'est perdu ; les endpoints renvoient 500. |
 
-**Pourquoi M4 n'utilise pas OpenFeign ?** Le travail d'entrepôt ne doit pas dépendre de la disponibilité
-d'un autre service. Toutes les données utiles (commande, produit, montant COD) **arrivent dans l'événement**
-et sont copiées dans `logistics_db`. Cette petite duplication est voulue : c'est ce qui rend M4 autonome.
+**Pourquoi un seul appel OpenFeign ?** Le travail d'entrepôt ne doit pas dépendre de la disponibilité d'un autre
+service : commande, produit et montant COD **arrivent dans l'événement** et sont copiés dans `logistics_db`. Le nom et
+l'adresse du client n'y sont pas. M4 les demande à M3 au moment d'imprimer (`client/OrderClient`), donc toujours à jour,
+et ne stocke pas ces données personnelles. L'appel utilise le nom Eureka `commandes-service`, transmet le token de
+l'appelant et passe par un circuit breaker Resilience4j.
+
+### Configuration centralisée
+
+`Backend/config-server/src/main/resources/config/logistique-service.yml` : poids maximal d'un colis, délais Feign, réglages
+du circuit breaker. Visible sur http://localhost:8888/logistique-service/default. Le fichier est dans l'image du Config
+Server : après un changement, reconstruire `config-server`, puis redémarrer M4.
+
+### Chaîne CI/CD
+
+`.github/workflows/m4-ci.yml`, à chaque push ou pull request qui touche M4 : tests, image Docker, démarrage réel avec
+PostgreSQL et RabbitMQ jusqu'à l'état *healthy*, puis 401 sans token. Sur `develop` et `main`, l'image est ensuite publiée
+sur `ghcr.io`.
 
 ---
 
@@ -498,7 +517,7 @@ Toutes les commandes se tapent **depuis le dossier du service**
 3. Lancement : configuration **« M4 Logistique (demo) »** → ▶. Elle passe `-Dspring.profiles.active=demo`,
    qui active la section `demo` de `application.properties` (H2 dans `~/dropflow-data/`, console `/h2-console`, Eureka désactivé).
 4. Tests manuels : PowerShell (`curl.exe` pour l'API de RabbitMQ, `Invoke-RestMethod` pour l'API de M4),
-   Swagger http://localhost:8084/swagger-ui.html, console RabbitMQ http://localhost:15672 (guest / guest),
+   Swagger http://localhost:8084/api/logistics/swagger-ui/index.html, console RabbitMQ http://localhost:15672 (guest / guest),
    ou la collection Postman `postman/M4-Logistics.postman_collection.json`.
 
 ### Parcours B — environnement Docker complet (testé sur ce PC)
@@ -538,7 +557,7 @@ Variante : `docker compose up -d logistics-db rabbitmq`, puis M4 lancé depuis I
 
 ### Adresses utiles
 
-- Swagger : http://localhost:8084/swagger-ui.html
+- Swagger : http://localhost:8084/api/logistics/swagger-ui/index.html
 - Santé : http://localhost:8084/actuator/health
 - Console RabbitMQ : http://localhost:15672 (guest / guest)
 - Console H2 (parcours A) : http://localhost:8084/h2-console, JDBC URL `jdbc:h2:file:~/dropflow-data/logistics_db`, user `sa`
@@ -636,6 +655,9 @@ sont appelés directement avec un `Channel` simulé : ni PostgreSQL, ni RabbitMQ
 | `unavailableProductPutsParcelInAnomaly` | Cas alternatif « produit indisponible » → `ANOMALY` |
 | `failedDeliveryIsPublishedOnShipmentFailed` | Cas alternatif « livraison échouée » → routing key `shipment.failed` |
 | `exchangeApprovedCreatesReplacementParcelWithoutCod` | `EXCHANGE_APPROVED` → colis de remplacement, COD = 0 |
+| `RecipientFromOrderServiceTest` | Appel vers un faux M3 : adresse, token transmis, 404, panne → 503 et bordereau sans adresse, circuit ouvert ; documentation sous `/api/logistics` |
+| `CarrierCrudTest` | CRUD des transporteurs, nom unique, suppression refusée s'il est utilisé |
+| `LogisticsApiSecurityTest` | 401 sans token, 403 selon le rôle, colis d'un autre marchand invisibles |
 
 ---
 
@@ -652,7 +674,7 @@ sont appelés directement avec un `Channel` simulé : ni PostgreSQL, ni RabbitMQ
   entre les instances.
 - **Synchrone ou asynchrone ?** Asynchrone pour tout ce qui fait avancer le workflow : M3 n'a pas à attendre
   que l'entrepôt soit prêt, et une panne de M5 ne bloque pas la livraison. Le synchrone (OpenFeign) sert
-  quand on a besoin d'une réponse immédiate pour décider (ex. M3 → M1 pour le stock) ; ce n'est pas le cas de M4.
+  quand on a besoin d'une réponse immédiate : M3 → M1 pour le stock, M4 → M3 pour l'adresse à imprimer.
 - **Que se passe-t-il si un message arrive deux fois ?** Voir `source_event_key` (§4, étape 6).
 - **Pourquoi publier après le commit ?** Pour ne jamais annoncer un événement qui a été annulé en base.
 
@@ -663,7 +685,7 @@ sont appelés directement avec un `Channel` simulé : ni PostgreSQL, ni RabbitMQ
 | Séance | Travail M4 |
 |---|---|
 | S5 | Route Gateway `/api/logistics/**` ; vérifier l'enregistrement Eureka |
-| S6 | Pas d'appel synchrone prévu ; Resilience4j seulement si un appel est ajouté plus tard |
+| S6 | Fait : appel OpenFeign vers M3 (adresse du client), circuit breaker Resilience4j et repli |
 | S7 | Tests de bout en bout avec M3, M5, M6 et M7 sur le vrai RabbitMQ ; consommateur M4 dans M7 (slide 46) ; gestion de `order.cancelled` (annuler un colis pas encore expédié) |
 | S8 | Fait : sécurité Keycloak (`SecurityConfig`), rôle `LOGISTICS`, agent lu dans le JWT |
 | S9 | Service M4 (jar + `eclipse-temurin:17-jre`, déjà dans `docker-compose.yml`) repris dans le `docker-compose` global |
