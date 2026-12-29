@@ -191,6 +191,27 @@ services:
     depends_on:
       eureka-server: { condition: service_started }
 
+  # ------------------------------------------------------------------ supervision (M1) : --profile monitoring
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: [monitoring]
+    ports: ["127.0.0.1:9090:9090"]
+    volumes:
+      - ./Backend/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+
+  grafana:
+    image: grafana/grafana:12.1.1
+    profiles: [monitoring]
+    ports: ["127.0.0.1:3001:3000"]             # 3000 = le site
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+    volumes:
+      - ./Backend/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./Backend/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+
   # ------------------------------------------------------------------ microservices
   m1-product-service:
     # M1 : catalogue fournisseurs, stock partagé et réservations (contrat : Documentation/contracts/m1-product-stock/).
@@ -201,6 +222,7 @@ services:
     environment:
       <<: *spring-env
       M1_MONGO_URI: mongodb://${M1_MONGO_USER:-m1}:${M1_MONGO_PASSWORD:-m1dev}@m1-db:27017/m1_product_db?authSource=admin
+      M1_METRICS_PORT: 9081   # métriques pour Prometheus, port non publié sur la machine
     depends_on:
       m1-db: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
