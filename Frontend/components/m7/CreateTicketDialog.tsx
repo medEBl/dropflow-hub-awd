@@ -6,26 +6,22 @@ import { Field, Modal } from "@/components/ui/kit";
 import { OwnerField } from "@/components/ui/people";
 import { PLATFORM_LABEL, tickets, type AdPlatform, type Ticket } from "@/lib/m7";
 
-/** Demander conseil sur une publicité. L'équipe peut le faire au nom d'un vendeur. */
-export default function CreateTicketDialog({ chooseMerchant, onClose, onCreated }: { chooseMerchant: boolean; onClose: () => void; onCreated: (t: Ticket) => void }) {
+/** Demander conseil sur une publicité, ou corriger une question sans réponse (`ticket`). L'équipe peut demander au nom d'un vendeur. */
+export default function CreateTicketDialog({ chooseMerchant = false, ticket, onClose, onCreated }: { chooseMerchant?: boolean; ticket?: Ticket; onClose: () => void; onCreated: (t: Ticket) => void }) {
   const [merchantId, setMerchantId] = useState("");
-  const [platform, setPlatform] = useState<AdPlatform>("FACEBOOK");
-  const [budget, setBudget] = useState("");
-  const [subject, setSubject] = useState("");
-  const [message, setMessage] = useState("");
+  const [platform, setPlatform] = useState<AdPlatform>(ticket?.platform ?? "FACEBOOK");
+  const [budget, setBudget] = useState(ticket?.dailyBudget?.toString() ?? "");
+  const [subject, setSubject] = useState(ticket?.subject ?? "");
+  const [message, setMessage] = useState(ticket?.message ?? "");
   const { busy, error, submit } = useSubmit(
-    () =>
-      tickets.create({
-        merchantId: chooseMerchant ? merchantId : undefined,
-        platform,
-        subject: subject.trim(),
-        message: message.trim(),
-        dailyBudget: budget === "" ? undefined : Number(budget),
-      }),
+    () => {
+      const body = { platform, subject: subject.trim(), message: message.trim(), dailyBudget: budget === "" ? undefined : Number(budget) };
+      return ticket ? tickets.update(ticket.id, body) : tickets.create({ ...body, merchantId: chooseMerchant ? merchantId : undefined });
+    },
     onCreated
   );
   return (
-    <Modal title="Demander conseil" subtitle="Décrivez votre publicité, un conseiller vous répond ici." submitLabel="Envoyer" busy={busy} error={error} onClose={onClose} onSubmit={submit}>
+    <Modal title={ticket ? "Modifier la question" : "Demander conseil"} subtitle={ticket ? "Possible tant que personne n'a répondu." : "Décrivez votre publicité, un conseiller vous répond ici."} submitLabel={ticket ? "Enregistrer" : "Envoyer"} busy={busy} error={error} onClose={onClose} onSubmit={submit}>
       {chooseMerchant && <OwnerField kind="seller" id="ticket-seller" value={merchantId} onChange={setMerchantId} />}
       <Field label="Où passe votre publicité ?" id="ticket-platform">
         <select id="ticket-platform" value={platform} onChange={(e) => setPlatform(e.target.value as AdPlatform)} className="df-input df-select">

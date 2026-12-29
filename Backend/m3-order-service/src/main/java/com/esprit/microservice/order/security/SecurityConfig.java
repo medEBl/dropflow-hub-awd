@@ -64,6 +64,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.PUT, "/api/orders/*/close").hasAnyRole(LOGISTICS, ADMIN)
                 // Modification avant la confirmation (un marchand : ses commandes seulement, voir OrderService.update)
                 .requestMatchers(HttpMethod.PUT, "/api/orders/*").hasAnyRole(MERCHANT, AGENT, ADMIN)
+                // Suppression d'une saisie par erreur (memes personnes que la creation)
+                .requestMatchers(HttpMethod.DELETE, "/api/orders/*").hasAnyRole(MERCHANT, AGENT, ADMIN)
                 // Creation d'une commande
                 .requestMatchers(HttpMethod.POST, "/api/orders").hasAnyRole(MERCHANT, AGENT, ADMIN)
                 // Lecture (liste, detail, historique) ; M6 appelle GET /api/orders/{id} avec le token de son utilisateur

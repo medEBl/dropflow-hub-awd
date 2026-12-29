@@ -1,5 +1,6 @@
 package com.dropflow.support.ticket;
 
+import com.dropflow.support.exception.TicketAnsweredException;
 import com.dropflow.support.exception.TicketClosedException;
 import org.junit.jupiter.api.Test;
 
@@ -21,6 +22,19 @@ class MarketingTicketTest {
     void startsOpenWithoutReply() {
         assertThat(ticket.getStatus()).isEqualTo(TicketStatus.OPEN);
         assertThat(ticket.getReplies()).isEmpty();
+    }
+
+    @Test
+    void theQuestionIsEditableUntilTheFirstAnswer() {
+        ticket.edit(AdPlatform.FACEBOOK, "No sales", "Help me", null, T1);
+        assertThat(ticket.getSubject()).isEqualTo("No sales");
+        assertThat(ticket.getUpdatedAt()).isEqualTo(T1);
+
+        ticket.reply("support1", "Change the video", T1);
+
+        assertThatThrownBy(() -> ticket.edit(AdPlatform.TIKTOK, "x", "y", null, T1)).isInstanceOf(TicketAnsweredException.class);
+        assertThatThrownBy(ticket::requireUnanswered).isInstanceOf(TicketAnsweredException.class);
+        assertThat(ticket.getSubject()).isEqualTo("No sales");
     }
 
     @Test

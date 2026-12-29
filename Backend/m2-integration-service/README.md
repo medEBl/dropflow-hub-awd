@@ -63,8 +63,10 @@ sequenceDiagram
 |---|---|---|---|
 | POST | `/api/webhooks/{shopId}/orders` | 202, 200 (doublon), 400, 401, 404, 409 | Public, signature HMAC |
 | POST | `/api/integrations/shops` | 201, 400, 409 | ADMIN, MERCHANT |
-| GET | `/api/integrations/shops` | 200 | ADMIN (toutes), MERCHANT (les siennes) |
-| GET / PATCH | `/api/integrations/shops/{id}` | 200, 404 | activer / désactiver |
+| GET | `/api/integrations/shops` | 200 | ADMIN et SUPPORT (toutes), MERCHANT (les siennes) |
+| GET / PATCH | `/api/integrations/shops/{id}` | 200, 404 | lire, activer / désactiver ; 404 pour la boutique d'un autre e-commerçant |
+| PUT | `/api/integrations/shops/{id}` | 200, 400, 404, 409 | nom et domaine ; ADMIN, MERCHANT |
+| DELETE | `/api/integrations/shops/{id}` | 204, 404, 409 | seulement sans commande reçue ; ADMIN, MERCHANT |
 | GET | `/api/integrations/shops/{id}/orders?status=` | 200, 404 | RECEIVED, IMPORTED, REJECTED, QUARANTINED |
 | POST | `/api/integrations/shops/{id}/sync` | 202, 404 | rejoue la quarantaine |
 | GET | `/api/integrations/shops/{id}/logs`, `/api/integrations/logs` | 200 | journal |

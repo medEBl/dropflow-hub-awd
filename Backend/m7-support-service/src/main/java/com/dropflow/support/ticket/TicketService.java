@@ -5,6 +5,7 @@ import com.dropflow.support.exception.TicketNotFoundException;
 import com.dropflow.support.security.CurrentUser;
 import com.dropflow.support.ticket.dto.CreateTicketRequest;
 import com.dropflow.support.ticket.dto.TicketResponse;
+import com.dropflow.support.ticket.dto.UpdateTicketRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -50,6 +51,18 @@ public class TicketService {
 
     public TicketResponse get(String id) {
         return TicketResponse.from(visible(id));
+    }
+
+    public TicketResponse update(String id, UpdateTicketRequest request) {
+        MarketingTicket ticket = visible(id);
+        ticket.edit(request.platform(), request.subject().trim(), request.message().trim(), request.dailyBudget(), clock.instant());
+        return TicketResponse.from(repository.save(ticket));
+    }
+
+    public void delete(String id) {
+        MarketingTicket ticket = visible(id);
+        ticket.requireUnanswered();
+        repository.delete(ticket);   // checks the version: an answer arriving at the same moment gives a 409
     }
 
     public TicketResponse reply(String id, String message) {

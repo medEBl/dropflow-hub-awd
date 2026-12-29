@@ -5,6 +5,9 @@ import com.esprit.microservice.order.client.DeductResponse;
 import com.esprit.microservice.order.exception.BadRequestException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.oauth2.core.OAuth2AuthorizationException;
@@ -54,6 +57,7 @@ public class OrderService {
     // Nombre d'appels sans reponse avant de pouvoir annuler (regle de la spec)
     public static final int MAX_NO_ANSWER_ATTEMPTS = 3;
 
+    private static final String MANUAL = "MANUAL";         // source d'une commande saisie a la main
     private static final String LOGISTICS_SERVICE = "M4";   // auteur ecrit dans l'historique pour les messages de M4
     private static final int NOTES_MAX_LENGTH = 255;          // taille de la colonne orders.notes
 
@@ -65,17 +69,20 @@ public class OrderService {
     private final ConfirmationAttemptRepository attemptRepository;
     private final ProductClient productClient;   // client Feign vers M1
     private final OrderEventProducer eventProducer;   // publication RabbitMQ
+    private final CircuitBreaker m1Breaker;           // coupe les appels a M1 quand il est en panne
 
     public OrderService(OrderRepository orderRepository,
                         CustomerRepository customerRepository,
                         ConfirmationAttemptRepository attemptRepository,
                         ProductClient productClient,
-                        OrderEventProducer eventProducer) {
+                        OrderEventProducer eventProducer,
+                        CircuitBreakerRegistry circuitBreakers) {
         this.orderRepository = orderRepository;
         this.customerRepository = customerRepository;
         this.attemptRepository = attemptRepository;
         this.productClient = productClient;
         this.eventProducer = eventProducer;
+        this.m1Breaker = circuitBreakers.circuitBreaker("produits-service");
     }
 
     // POST /api/orders : saisie manuelle d'une commande
@@ -83,7 +90,7 @@ public class OrderService {
     public OrderResponse create(OrderRequest request) {
         Order order = OrderMapper.toEntity(request);
         if (order.getSource() == null || order.getSource().isBlank()) {
-            order.setSource("MANUAL");
+            order.setSource(MANUAL);
         }
         if (order.getExternalId() == null || order.getExternalId().isBlank()) {
             order.setExternalId("MAN-" + UUID.randomUUID());
@@ -121,6 +128,23 @@ public class OrderService {
         request.items().forEach(item -> order.addItem(OrderMapper.toEntity(item)));
         order.setTotalAmount(OrderMapper.totalOf(request.items()));   // toujours recalcule, jamais recu
         return OrderMapper.toResponse(orderRepository.saveAndFlush(order));   // flush : les nouvelles lignes ont leur id
+    }
+
+    // DELETE /api/orders/{id} : effacer une commande saisie par erreur.
+    // Des qu'un agent s'en occupe, ou si elle vient d'une boutique, on garde sa trace : il faut l'annuler (409).
+    @Transactional
+    public void delete(Long id, Optional<String> merchantScope) {
+        Order order = findOrderForUpdate(id);
+        requireVisible(order, merchantScope);
+        if (!MANUAL.equals(order.getSource())) {
+            throw new ConflictException("Suppression impossible : la commande " + id + " vient d'une boutique");
+        }
+        if (order.getStatus() != OrderStatus.PENDING_CALL || order.getAssignedAgentId() != null
+                || !order.getAttempts().isEmpty()) {
+            throw new ConflictException("Suppression impossible : la commande " + id + " est deja en cours de traitement");
+        }
+        orderRepository.delete(order);                    // cascade : articles et historique
+        customerRepository.delete(order.getCustomer());   // chaque commande a sa propre fiche client
     }
 
     // Appele par le consommateur RabbitMQ : cree la commande a partir d'un import de M2 (deja valide).
@@ -232,8 +256,8 @@ public class OrderService {
             throw new BadRequestException("L'article " + productId + " n'a pas de variantSku : M1 ne peut pas deduire le stock");
         }
         try {
-            DeductResponse response = productClient.deduct(productId,
-                    new DeductRequest(String.valueOf(order.getId()), sku, quantity, order.getMerchantId()));
+            DeductResponse response = m1Breaker.executeSupplier(() -> productClient.deduct(productId,
+                    new DeductRequest(String.valueOf(order.getId()), sku, quantity, order.getMerchantId())));
             log.info("M1 : stock deduit pour la commande {} ({} / {} x{}, source {}, deja deduit = {})",
                     order.getId(), productId, sku, quantity, response.source(), response.duplicate());
         } catch (FeignException.Conflict e) {                 // 409 de M1 (INSUFFICIENT_STOCK...)
@@ -249,7 +273,7 @@ public class OrderService {
         } catch (FeignException.Unauthorized | FeignException.Forbidden e) {   // 401 / 403 : probleme de configuration
             log.error("M1 refuse le jeton de M3 ({}) : verifier le client Keycloak m3-order-service (role SERVICE)", e.status());
             throw new ServiceUnavailableException("M3 n'est pas autorise a deduire le stock chez M1 : la commande n'est pas confirmee");
-        } catch (FeignException e) {                          // M1 arrete, timeout, erreur 5xx...
+        } catch (FeignException | CallNotPermittedException e) {   // M1 arrete, timeout, erreur 5xx... ou circuit OPEN
             throw new ServiceUnavailableException(
                     "M1 (Produits & Stock) est indisponible : la commande n'est pas confirmee");
         } catch (OAuth2AuthorizationException | IllegalStateException e) {   // Keycloak n'a pas donne de jeton SERVICE

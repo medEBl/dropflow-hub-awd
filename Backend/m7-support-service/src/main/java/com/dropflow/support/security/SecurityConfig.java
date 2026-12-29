@@ -45,6 +45,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, TICKETS).hasAnyRole(MERCHANT, ADMIN)
                 .requestMatchers(HttpMethod.PUT, TICKETS + "/*/reply").hasAnyRole(SUPPORT, ADMIN)
                 .requestMatchers(HttpMethod.PUT, TICKETS + "/*/close").hasAnyRole(MERCHANT, SUPPORT, ADMIN)
+                .requestMatchers(HttpMethod.PUT, TICKETS + "/*").hasAnyRole(MERCHANT, ADMIN)
+                .requestMatchers(HttpMethod.DELETE, TICKETS + "/*").hasAnyRole(MERCHANT, ADMIN)
                 .requestMatchers(HttpMethod.GET, TICKETS, TICKETS + "/*").hasAnyRole(MERCHANT, SUPPORT, ADMIN)
                 .requestMatchers(HttpMethod.GET, "/api/events", "/api/events/stats").hasRole(ADMIN)
                 .anyRequest().denyAll())

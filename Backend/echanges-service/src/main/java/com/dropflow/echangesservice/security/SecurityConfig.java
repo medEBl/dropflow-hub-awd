@@ -50,6 +50,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/exchanges/*/inspect").hasAnyRole(LOGISTICS, ADMIN)
                 .requestMatchers(HttpMethod.PUT, "/api/exchanges/*/approve", "/api/exchanges/*/reject").hasRole(ADMIN)
                 .requestMatchers(HttpMethod.PUT, "/api/exchanges/*/cancel").hasAnyRole(MERCHANT, AGENT, SUPPORT, ADMIN)
+                .requestMatchers(HttpMethod.PUT, "/api/exchanges/*").hasAnyRole(MERCHANT, AGENT, SUPPORT, ADMIN)
+                .requestMatchers(HttpMethod.DELETE, "/api/exchanges/*").hasAnyRole(MERCHANT, AGENT, SUPPORT, ADMIN)
                 .requestMatchers(HttpMethod.GET, "/api/exchanges", "/api/exchanges/**")
                         .hasAnyRole(MERCHANT, AGENT, LOGISTICS, SUPPORT, ADMIN)
                 .anyRequest().denyAll())

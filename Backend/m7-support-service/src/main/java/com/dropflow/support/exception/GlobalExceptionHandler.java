@@ -41,6 +41,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return problem(HttpStatus.CONFLICT, "ticket-closed", "Ticket closed", ex.getMessage(), req.getRequestURI());
     }
 
+    @ExceptionHandler(TicketAnsweredException.class)
+    public ProblemDetail handleAnswered(TicketAnsweredException ex, HttpServletRequest req) {
+        return problem(HttpStatus.CONFLICT, "ticket-answered", "Ticket already answered", ex.getMessage(), req.getRequestURI());
+    }
+
     @ExceptionHandler(OptimisticLockingFailureException.class)
     public ProblemDetail handleConcurrentUpdate(OptimisticLockingFailureException ex, HttpServletRequest req) {
         return problem(HttpStatus.CONFLICT, "concurrent-modification", "Concurrent modification",

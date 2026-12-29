@@ -56,6 +56,8 @@ export interface CreateExchange {
   replacementProductId?: string;
 }
 
+export type UpdateExchange = Pick<CreateExchange, "reason" | "description" | "quantity" | "replacementProductId">;
+
 export const STATUSES: ExchangeStatus[] = ["PENDING_VERIFICATION", "INSPECTED", "APPROVED", "REJECTED", "CANCELLED"];
 
 export const STATUS_META: Record<ExchangeStatus, { label: string; pill: string; color: string }> = {
@@ -105,6 +107,7 @@ export const can = {
   create: (roles: string[]) => has(roles, "MERCHANT", "AGENT", "SUPPORT", "ADMIN"),
   inspect: (roles: string[]) => has(roles, "LOGISTICS", "ADMIN"),
   decide: (roles: string[]) => has(roles, "ADMIN"),
+  /** Annuler, modifier ou supprimer, tant que l'article n'est pas contrôlé. */
   cancel: (roles: string[]) => has(roles, "MERCHANT", "AGENT", "SUPPORT", "ADMIN"),
 };
 
@@ -118,6 +121,8 @@ export const exchanges = {
   list: (status?: ExchangeStatus | "ALL") => m6<Exchange[]>(`exchanges${query({ status: status === "ALL" ? undefined : status })}`),
   get: (id: number | string) => m6<Exchange>(`exchanges/${id}`),
   create: (body: CreateExchange) => m6<Exchange>("exchanges", send("POST", body)),
+  update: (id: number, body: UpdateExchange) => m6<Exchange>(`exchanges/${id}`, send("PUT", body)),
+  remove: (id: number) => m6<null>(`exchanges/${id}`, send("DELETE")),
   inspect: (id: number, body: { itemCondition: ItemCondition; restockEligible: boolean; notes?: string }) =>
     m6(`exchanges/${id}/inspect`, send("POST", body)),
   approve: (id: number, comment?: string) => m6(`exchanges/${id}/approve`, send("PUT", { comment })),

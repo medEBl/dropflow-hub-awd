@@ -33,6 +33,7 @@ import static com.dropflow.support.TestTokens.SUPPORT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -181,6 +182,28 @@ class SupportServiceIntegrationTest {
         reply(id, SUPPORT).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.type").value("https://dropflow-hub.local/problems/ticket-closed"));
         reply("unknown", SUPPORT).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void aQuestionIsEditedAndDeletedByItsMerchantUntilSomeoneAnswers() throws Exception {
+        String id = createTicket(MERCHANT_1, "");
+        String edit = "{\"platform\":\"TIKTOK\",\"subject\":\"No sales\",\"message\":\"What now?\"}";
+
+        mvc.perform(put(TICKETS + "/" + id).with(MERCHANT_1).contentType(MediaType.APPLICATION_JSON).content(edit))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.subject").value("No sales"));
+        mvc.perform(put(TICKETS + "/" + id).with(MERCHANT_2).contentType(MediaType.APPLICATION_JSON).content(edit))
+                .andExpect(status().isNotFound());
+        mvc.perform(put(TICKETS + "/" + id).with(SUPPORT).contentType(MediaType.APPLICATION_JSON).content(edit))
+                .andExpect(status().isForbidden());
+        mvc.perform(delete(TICKETS + "/" + id).with(MERCHANT_2)).andExpect(status().isNotFound());
+
+        reply(id, SUPPORT).andExpect(status().isOk());
+        mvc.perform(delete(TICKETS + "/" + id).with(MERCHANT_1)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.type").value("https://dropflow-hub.local/problems/ticket-answered"));
+
+        String mistake = createTicket(MERCHANT_1, "");
+        mvc.perform(delete(TICKETS + "/" + mistake).with(MERCHANT_1)).andExpect(status().isNoContent());
+        mvc.perform(get(TICKETS + "/" + mistake).with(MERCHANT_1)).andExpect(status().isNotFound());
     }
 
     @Test

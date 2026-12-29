@@ -28,6 +28,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -148,6 +149,48 @@ class ExchangeSecurityTest {
         mvc.perform(get("/api/exchanges/{id}", id).with(user("admin1", "ADMIN")))
                 .andExpect(jsonPath("$.status").value("APPROVED"))
                 .andExpect(jsonPath("$.decidedBy").value("admin1"));
+    }
+
+    @Test
+    void aRequestIsEditedAndDeletedOnlyByItsPeopleAndOnlyBeforeTheInspection() throws Exception {
+        String edit = """
+                {"reason":"DEFECTIVE","description":"The zip is broken","quantity":2,"replacementProductId":""}""";
+        RequestPostProcessor owner = user("merchant1", "MERCHANT", "mrc_007");
+        RequestPostProcessor other = user("merchant2", "MERCHANT", "mrc_008");
+        RequestPostProcessor logistics = user("logistic1", "LOGISTICS");
+        long id = create(owner, "ord_edit");
+        long inspected = create(owner, "ord_inspected");
+        mvc.perform(post("/api/exchanges/{id}/inspect", inspected).with(logistics)
+                .contentType(MediaType.APPLICATION_JSON).content(INSPECT)).andExpect(status().isCreated());
+
+        mvc.perform(put("/api/exchanges/{id}", id).with(owner).contentType(MediaType.APPLICATION_JSON).content(edit))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reason").value("DEFECTIVE"))
+                .andExpect(jsonPath("$.quantity").value(2))
+                .andExpect(jsonPath("$.replacementProductId").value("prd_1"));
+        mvc.perform(put("/api/exchanges/{id}", id).with(owner).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest());
+
+        for (var refused : Map.of(other, 404, logistics, 403).entrySet()) {
+            mvc.perform(put("/api/exchanges/{id}", id).with(refused.getKey())
+                    .contentType(MediaType.APPLICATION_JSON).content(edit)).andExpect(status().is(refused.getValue()));
+            mvc.perform(delete("/api/exchanges/{id}", id).with(refused.getKey())).andExpect(status().is(refused.getValue()));
+        }
+
+        mvc.perform(put("/api/exchanges/{id}", inspected).with(owner).contentType(MediaType.APPLICATION_JSON).content(edit))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.type").value("https://dropflow-hub.local/problems/exchange-locked"));
+        mvc.perform(delete("/api/exchanges/{id}", inspected).with(owner)).andExpect(status().isConflict());
+
+        // The order no longer allows the new quantity: refused, and nothing changes
+        when(orderVerifier.check(anyString(), anyString(), any(), anyInt()))
+                .thenReturn(new OrderAnswer(OrderCheck.QUANTITY_EXCEEDED, null));
+        mvc.perform(put("/api/exchanges/{id}", id).with(owner).contentType(MediaType.APPLICATION_JSON)
+                .content(edit.replace("2", "9"))).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/exchanges/{id}", id).with(owner)).andExpect(jsonPath("$.quantity").value(2));
+
+        mvc.perform(delete("/api/exchanges/{id}", id).with(owner)).andExpect(status().isNoContent());
+        mvc.perform(get("/api/exchanges/{id}", id).with(owner)).andExpect(status().isNotFound());
     }
 
     @Test

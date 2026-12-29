@@ -1,5 +1,6 @@
 package com.dropflow.support.ticket;
 
+import com.dropflow.support.exception.TicketAnsweredException;
 import com.dropflow.support.exception.TicketClosedException;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -54,6 +55,22 @@ public class MarketingTicket {
         this.status = TicketStatus.OPEN;
         this.createdAt = now;
         this.updatedAt = now;
+    }
+
+    public void edit(AdPlatform platform, String subject, String message, BigDecimal dailyBudget, Instant now) {
+        requireUnanswered();
+        this.platform = platform;
+        this.subject = subject;
+        this.message = message;
+        this.dailyBudget = dailyBudget;
+        this.updatedAt = now;
+    }
+
+    /** Once someone answered, the question must stay as it was asked. */
+    public void requireUnanswered() {
+        if (status != TicketStatus.OPEN) {
+            throw new TicketAnsweredException(id);
+        }
     }
 
     public void reply(String author, String text, Instant now) {

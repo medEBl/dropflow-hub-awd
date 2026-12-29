@@ -2,14 +2,15 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, MapPin, PackageCheck, Phone, PhoneCall, Truck, UserRound, XCircle } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { CheckCircle2, MapPin, PackageCheck, Phone, PhoneCall, Trash2, Truck, UserRound, XCircle } from "lucide-react";
 import { ItemName, useProducts } from "@/components/m1/catalog";
-import { useLoad } from "@/components/ui/hooks";
+import { useLoad, useSubmit } from "@/components/ui/hooks";
 import { ConfirmDialog, dateTime, ErrorBanner, messageOf, PageHeader, plural, Skeleton, Steps, tnd, Toast, type ToastMsg } from "@/components/ui/kit";
 import { useEnter } from "@/components/ui/motion";
 import { PersonName, UserName } from "@/components/ui/people";
 import { ApiError } from "@/lib/http";
-import { CALLABLE, can, MAX_NO_ANSWER, orders, OUTCOME_LABEL, STATUS_META, type HistoryLine, type Order } from "@/lib/m3";
+import { CALLABLE, can, deletable, MAX_NO_ANSWER, orders, OUTCOME_LABEL, STATUS_META, type HistoryLine, type Order } from "@/lib/m3";
 import type { CurrentUser } from "@/lib/roles";
 import { noAnswers, OrderStatusBadge, sourceLabel } from "./ui";
 
@@ -25,6 +26,9 @@ export default function OrderDetail({ id, user }: { id: string; user: CurrentUse
     { key: id, every: 10000 }
   );
   const [closing, setClosing] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const router = useRouter();
+  const remove = useSubmit(() => orders.remove(Number(id)), () => router.push("/orders"));
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<ToastMsg>(null);
   const known = useProducts(data?.order.items.map((i) => i.productId) ?? []);
@@ -56,6 +60,11 @@ export default function OrderDetail({ id, user }: { id: string; user: CurrentUse
         title={`Commande #${order.id}`}
         actions={
           <>
+            {deletable(order) && can.create(user.roles) && (
+              <button type="button" onClick={() => setRemoving(true)} className="df-btn is--warn">
+                <Trash2 className="df-btn__icon" /> Supprimer
+              </button>
+            )}
             {CALLABLE.includes(order.status) && can.call(user.roles) && (
               <Link href={`/call-center?order=${order.id}`} className="df-btn is--primary">
                 <PhoneCall className="df-btn__icon" /> Appeler le client
@@ -163,6 +172,17 @@ export default function OrderDetail({ id, user }: { id: string; user: CurrentUse
 
       <Journal user={user} order={order} history={history} />
 
+      {removing && (
+        <ConfirmDialog
+          title={`Supprimer la commande #${order.id} ?`}
+          body={remove.error ?? "Seulement pour une commande créée par erreur : elle disparaîtra définitivement."}
+          confirmLabel="Supprimer"
+          tone="warn"
+          busy={remove.busy}
+          onConfirm={remove.submit}
+          onClose={() => setRemoving(false)}
+        />
+      )}
       {closing && (
         <ConfirmDialog
           title={`Terminer la commande #${order.id} ?`}

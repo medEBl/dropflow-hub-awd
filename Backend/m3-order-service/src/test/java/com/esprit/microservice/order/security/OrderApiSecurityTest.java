@@ -101,6 +101,7 @@ class OrderApiSecurityTest {
             PUT  | /api/orders/1/confirm | {"verifiedAddress":"Tunis"}    | agent1 admin1
             PUT  | /api/orders/1/cancel  | {"reason":"refus"}             | agent1 admin1
             PUT  | /api/orders/1/close   | {}                             | logistic1 admin1
+            DELETE | /api/orders/1       | {}                             | agent1 admin1 merchant1
             """)
     @DisplayName("Chaque action n'est ouverte qu'a ses roles")
     void rolesPerAction(String method, String path, String body, String allowed) throws Exception {

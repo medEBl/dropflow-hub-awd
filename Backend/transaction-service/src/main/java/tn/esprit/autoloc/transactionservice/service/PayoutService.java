@@ -6,6 +6,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tn.esprit.autoloc.transactionservice.dto.PayoutRequestDTO;
 import tn.esprit.autoloc.transactionservice.dto.PayoutResponseDTO;
 import tn.esprit.autoloc.transactionservice.dto.PayoutStatusUpdateDTO;
+import tn.esprit.autoloc.transactionservice.dto.PayoutUpdateDTO;
 import tn.esprit.autoloc.transactionservice.entity.MerchantWallet;
 import tn.esprit.autoloc.transactionservice.entity.Payout;
 import tn.esprit.autoloc.transactionservice.entity.PayoutMovement;
@@ -15,6 +16,7 @@ import tn.esprit.autoloc.transactionservice.enums.WalletType;
 import tn.esprit.autoloc.transactionservice.exception.InsufficientBalanceException;
 import tn.esprit.autoloc.transactionservice.exception.InvalidPayoutStatusTransitionException;
 import tn.esprit.autoloc.transactionservice.exception.InvalidFinancialAmountException;
+import tn.esprit.autoloc.transactionservice.exception.ResourceNotFoundException;
 import tn.esprit.autoloc.transactionservice.exception.WalletNotFoundException;
 import tn.esprit.autoloc.transactionservice.repository.MerchantWalletRepository;
 import tn.esprit.autoloc.transactionservice.repository.PayoutRepository;
@@ -23,6 +25,7 @@ import tn.esprit.autoloc.transactionservice.repository.PayoutMovementRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 public class PayoutService {
@@ -108,6 +111,41 @@ public class PayoutService {
     @Transactional(readOnly = true)
     public List<PayoutResponseDTO> list(String merchantId, PayoutStatus status) {
         return payoutRepository.search(WalletType.MERCHANT, merchantId, status).stream().map(this::toResponse).toList();
+    }
+
+    /** merchantId null = staff, no limit. */
+    @Transactional(readOnly = true)
+    public PayoutResponseDTO get(Long payoutId, String merchantId) {
+        return toResponse(visible(payoutRepository.findById(payoutId), merchantId));
+    }
+
+    /** Only the receiving account can be corrected, and only before a decision: the amount is already reserved. */
+    @Transactional
+    public PayoutResponseDTO updateAccount(Long payoutId, String merchantId, PayoutUpdateDTO request) {
+        Payout payout = visible(payoutRepository.findByIdForUpdate(payoutId), merchantId);
+        requireUndecided(payout);
+        payout.setPaymentMethod(request.paymentMethod().trim());
+        payout.setPaymentDetails(request.paymentDetails().trim());
+        return toResponse(payoutRepository.save(payout));
+    }
+
+    /** The money goes back to the balance. The payout is kept as CANCELLED: a financial record is never erased. */
+    @Transactional
+    public void cancel(Long payoutId, String merchantId) {
+        requireUndecided(visible(payoutRepository.findByIdForUpdate(payoutId), merchantId));
+        decide(payoutId, PayoutStatus.CANCELLED, null);
+    }
+
+    /** Someone else's payout is answered 404, as if it did not exist. */
+    private static Payout visible(Optional<Payout> payout, String merchantId) {
+        return payout.filter(found -> merchantId == null || merchantId.equals(found.getOwnerId()))
+                .orElseThrow(() -> new ResourceNotFoundException("Payout not found"));
+    }
+
+    private static void requireUndecided(Payout payout) {
+        if (payout.getStatus() != PayoutStatus.REQUESTED) {
+            throw new InvalidPayoutStatusTransitionException("Payout is already " + payout.getStatus());
+        }
     }
 
     @Transactional

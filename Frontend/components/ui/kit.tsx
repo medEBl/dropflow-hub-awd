@@ -70,8 +70,8 @@ export const LoadError = ErrorBanner;
 // ───────── En-tête de page ─────────
 export function PageHeader({ icon: Icon, title, description, actions, children }: { icon?: LucideIcon; title: React.ReactNode; description?: React.ReactNode; actions?: React.ReactNode; children?: React.ReactNode }) {
   return (
-    <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-      <div className="flex items-start gap-4 min-w-0">
+    <header className="flex flex-col lg:flex-row lg:flex-wrap lg:items-center justify-between gap-5">
+      <div className="flex items-start gap-4 min-w-0 lg:flex-[1_1_24rem]">
         {Icon && (
           <span className="df-pageicon hidden sm:grid">
             <Icon />

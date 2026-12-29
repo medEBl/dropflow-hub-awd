@@ -13,6 +13,8 @@ public interface RawOrderRepository extends JpaRepository<RawOrder, UUID> {
 
     Optional<RawOrder> findByShopIdAndExternalOrderId(UUID shopId, String externalOrderId);
 
+    boolean existsByShopId(UUID shopId);
+
     List<RawOrder> findByShopIdOrderByReceivedAtDesc(UUID shopId);
 
     List<RawOrder> findByShopIdAndStatusOrderByReceivedAtDesc(UUID shopId, RawOrderStatus status);

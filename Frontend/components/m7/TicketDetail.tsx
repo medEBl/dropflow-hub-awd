@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Lock, Send } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Lock, Pencil, Send, Trash2 } from "lucide-react";
 import { useLoad, useSubmit } from "@/components/ui/hooks";
 import { ConfirmDialog, dateTime, ErrorBanner, Live, PageHeader, Skeleton, SubmitButton, timeAgo, tnd, Toast, type ToastMsg } from "@/components/ui/kit";
 import { useEnter } from "@/components/ui/motion";
@@ -9,6 +10,7 @@ import { PersonName, UserName } from "@/components/ui/people";
 import { ApiError } from "@/lib/http";
 import { can, PLATFORM_LABEL, tickets } from "@/lib/m7";
 import type { CurrentUser } from "@/lib/roles";
+import CreateTicketDialog from "./CreateTicketDialog";
 import { TicketStatusBadge } from "./ui";
 
 /** Une demande de conseil, comme une conversation : la question, les réponses, puis la réponse du conseiller. */
@@ -23,6 +25,10 @@ export default function TicketDetail({ id, user }: { id: string; user: CurrentUs
   );
   const [answer, setAnswer] = useState("");
   const [closing, setClosing] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const router = useRouter();
+  const remove = useSubmit(() => tickets.remove(id), () => router.push("/support"));
   const [toast, setToast] = useState<ToastMsg>(null);
   const root = useEnter<HTMLDivElement>();
   const end = useRef<HTMLDivElement>(null);
@@ -60,9 +66,21 @@ export default function TicketDetail({ id, user }: { id: string; user: CurrentUs
         title={ticket.subject}
         actions={
           !closed && (
-            <button type="button" className="df-btn" onClick={() => setClosing(true)}>
-              <Lock className="df-btn__icon" /> Fermer la conversation
-            </button>
+            <>
+              {ticket.status === "OPEN" && can.create(user.roles) && (
+                <>
+                  <button type="button" className="df-btn is--ghost" onClick={() => setRemoving(true)}>
+                    <Trash2 className="df-btn__icon" /> Supprimer
+                  </button>
+                  <button type="button" className="df-btn" onClick={() => setEditing(true)}>
+                    <Pencil className="df-btn__icon" /> Modifier
+                  </button>
+                </>
+              )}
+              <button type="button" className="df-btn" onClick={() => setClosing(true)}>
+                <Lock className="df-btn__icon" /> Fermer la conversation
+              </button>
+            </>
           )
         }
       >
@@ -126,6 +144,29 @@ export default function TicketDetail({ id, user }: { id: string; user: CurrentUs
           )}
         </div>
       </section>
+      {editing && (
+        <CreateTicketDialog
+          ticket={ticket}
+          onClose={() => setEditing(false)}
+          onCreated={(updated) => {
+            setData(updated);
+            setEditing(false);
+            setToast({ kind: "success", text: "Question modifiée" });
+          }}
+        />
+      )}
+      {removing && (
+        <ConfirmDialog
+          title="Supprimer cette question ?"
+          body={remove.error ?? "Personne n'y a encore répondu. Elle disparaîtra définitivement."}
+          confirmLabel="Supprimer"
+          cancelLabel="Garder"
+          tone="warn"
+          busy={remove.busy}
+          onConfirm={remove.submit}
+          onClose={() => setRemoving(false)}
+        />
+      )}
       {closing && (
         <ConfirmDialog
           title="Fermer cette conversation ?"

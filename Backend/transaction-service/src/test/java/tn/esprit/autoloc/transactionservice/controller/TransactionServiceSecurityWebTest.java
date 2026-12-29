@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
@@ -30,6 +31,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import tn.esprit.autoloc.transactionservice.config.SecurityConfig;
 import tn.esprit.autoloc.transactionservice.exception.ApiExceptionHandler;
+import tn.esprit.autoloc.transactionservice.security.AuthErrorHandlers;
 import tn.esprit.autoloc.transactionservice.security.WalletAccess;
 import tn.esprit.autoloc.transactionservice.dto.PayoutResponseDTO;
 import tn.esprit.autoloc.transactionservice.dto.WalletResponseDTO;
@@ -52,9 +54,11 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(
@@ -66,7 +70,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
                 "spring.cloud.config.enabled=false"
         })
 @AutoConfigureMockMvc(print = MockMvcPrint.NONE)
-@Import({SecurityConfig.class, ApiExceptionHandler.class, TrustedDeliverySource.class, WalletAccess.class})
+@Import({SecurityConfig.class, ApiExceptionHandler.class, TrustedDeliverySource.class, WalletAccess.class,
+        AuthErrorHandlers.class})
 class TransactionServiceSecurityWebTest {
 
     private static final String ISSUER = "https://issuer.test/realms/dropflow";
@@ -214,6 +219,48 @@ class TransactionServiceSecurityWebTest {
                         .header("Authorization", "Bearer " + token(TEST_KEYS, "sub", "MERCHANT", "merchant_id", "mrc_007"))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"orderId\":3,\"codCollected\":129}"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void everyErrorSaysWhatIsWrong() throws Exception {
+        String merchant = "Bearer " + token(TEST_KEYS, "sub", "MERCHANT", "merchant_id", "mrc_007");
+        String finance = "Bearer " + token(TEST_KEYS, "fin", "FINANCE_AGENT", null, null);
+        when(settlementService.findSettlement(99L)).thenReturn(Optional.empty());
+
+        mvc.perform(get("/api/payouts")).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401)).andExpect(jsonPath("$.message").isNotEmpty());
+        mvc.perform(get("/api/settlements/99").header("Authorization", merchant)).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").isNotEmpty());
+        mvc.perform(get("/api/settlements/99").header("Authorization", finance)).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("No settlement for order 99"));
+        mvc.perform(get("/api/settlements/abc").header("Authorization", finance)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").isNotEmpty());
+    }
+
+    @Test
+    void aMerchantEditsAndCancelsItsOwnPayoutAndOnlyStaffChangesRules() throws Exception {
+        String merchant = "Bearer " + token(TEST_KEYS, "sub", "MERCHANT", "merchant_id", "mrc_007");
+        String finance = "Bearer " + token(TEST_KEYS, "fin", "FINANCE_AGENT", null, null);
+        String account = "{\"paymentMethod\":\"BANK_TRANSFER\",\"paymentDetails\":\"RIB 1\"}";
+        String rule = "{\"type\":\"MARGIN\",\"rate\":0.12,\"validFrom\":\"2099-01-01\"}";
+
+        mvc.perform(put("/api/payouts/3").header("Authorization", merchant)
+                .contentType(MediaType.APPLICATION_JSON).content(account)).andExpect(status().isOk());
+        verify(payoutService).updateAccount(eq(3L), eq("mrc_007"), any());
+        mvc.perform(put("/api/payouts/3").header("Authorization", merchant)
+                .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isBadRequest());
+        mvc.perform(delete("/api/payouts/3").header("Authorization", merchant)).andExpect(status().isNoContent());
+        verify(payoutService).cancel(3L, "mrc_007");
+        mvc.perform(delete("/api/payouts/3").header("Authorization", finance)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/payouts/3").header("Authorization", finance)).andExpect(status().isOk());
+        verify(payoutService).get(3L, null);
+
+        String rules = "/api/transactions/platform/commission-rules/5";
+        mvc.perform(put(rules).header("Authorization", finance)
+                .contentType(MediaType.APPLICATION_JSON).content(rule)).andExpect(status().isOk());
+        mvc.perform(delete(rules).header("Authorization", finance)).andExpect(status().isNoContent());
+        mvc.perform(delete(rules).header("Authorization", merchant)).andExpect(status().isForbidden());
+        verify(commissionService, org.mockito.Mockito.times(1)).delete(5L);
     }
 
     @Test

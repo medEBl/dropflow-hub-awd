@@ -18,6 +18,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -25,6 +26,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -94,6 +96,17 @@ public class OrderController {
     @PutMapping("/{id}")
     public OrderResponse update(@PathVariable Long id, @Valid @RequestBody UpdateOrderRequest request) {
         return orderService.update(id, request, currentUser.merchantScope());
+    }
+
+    @Operation(summary = "Supprimer une commande saisie par erreur",
+            description = "Roles : MERCHANT (ses commandes), AGENT, ADMIN. Seulement une commande manuelle que personne n'a encore traitee.")
+    @ApiResponse(responseCode = "204", description = "Commande supprimee")
+    @ApiResponse(responseCode = "404", description = "Commande introuvable, ou commande d'un autre marchand")
+    @ApiResponse(responseCode = "409", description = "Commande deja en cours de traitement, ou recue d'une boutique")
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable Long id) {
+        orderService.delete(id, currentUser.merchantScope());
     }
 
     @Operation(summary = "Historique des statuts d'une commande",

@@ -155,6 +155,8 @@ export const tickets = {
   list: () => m7<Ticket[]>("support/tickets"),
   get: (id: string) => m7<Ticket>(`support/tickets/${encodeURIComponent(id)}`),
   create: (body: CreateTicket) => m7<Ticket>("support/tickets", send("POST", body)),
+  update: (id: string, body: CreateTicket) => m7<Ticket>(`support/tickets/${encodeURIComponent(id)}`, send("PUT", body)),
+  remove: (id: string) => m7<null>(`support/tickets/${encodeURIComponent(id)}`, send("DELETE")),
   reply: (id: string, message: string) => m7<Ticket>(`support/tickets/${encodeURIComponent(id)}/reply`, send("PUT", { message })),
   close: (id: string) => m7<Ticket>(`support/tickets/${encodeURIComponent(id)}/close`, send("PUT")),
 };

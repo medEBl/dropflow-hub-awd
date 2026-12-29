@@ -27,6 +27,9 @@ import com.esprit.microservice.order.repository.OrderRepository;
 import feign.FeignException;
 import feign.Request;
 import feign.Response;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -50,6 +53,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -70,15 +74,22 @@ class OrderServiceTest {
     @Mock private ProductClient productClient;
     @Mock private OrderEventProducer eventProducer;
 
+    // Memes regles que application.properties : 5 appels au minimum, les reponses 4xx ne comptent pas
+    private final CircuitBreakerRegistry circuitBreakers = CircuitBreakerRegistry.of(CircuitBreakerConfig.custom()
+            .slidingWindowSize(10).minimumNumberOfCalls(5)
+            .ignoreExceptions(FeignException.FeignClientException.class).build());
+
     private OrderService service;
     private Order order;
 
     @BeforeEach
     void setUp() {
-        service = new OrderService(orderRepository, customerRepository, attemptRepository, productClient, eventProducer);
+        service = new OrderService(orderRepository, customerRepository, attemptRepository, productClient, eventProducer,
+                circuitBreakers);
         order = new Order();
         order.setId(ID);
         order.setMerchantId("mrc_007");
+        order.setSource("MANUAL");
         order.setCustomer(new Customer());
         order.addItem(new OrderItem("prd_1", "HOOD-BLK-M", 2, new BigDecimal("34.50"), new BigDecimal("59.00")));
 
@@ -244,6 +255,73 @@ class OrderServiceTest {
 
         assertThatThrownBy(() -> service.confirm(ID, CONFIRM)).isInstanceOf(ResourceNotFoundException.class);
         assertOrderNotConfirmed();
+    }
+
+    @Test
+    @DisplayName("Circuit breaker : apres 5 pannes, M3 repond 503 sans appeler M1")
+    void theCircuitOpensAfterFiveFailures() {
+        when(productClient.deduct(anyString(), any())).thenThrow(m1Error(500, "BOOM"));
+
+        for (int i = 0; i < 7; i++) {
+            assertThatThrownBy(() -> service.confirm(ID, CONFIRM)).isInstanceOf(ServiceUnavailableException.class);
+        }
+
+        verify(productClient, times(5)).deduct(anyString(), any());
+        assertThat(circuitBreakers.circuitBreaker("produits-service").getState()).isEqualTo(CircuitBreaker.State.OPEN);
+        assertOrderNotConfirmed();
+    }
+
+    @Test
+    @DisplayName("Circuit breaker : un stock insuffisant n'est pas une panne, le circuit reste ferme")
+    void businessAnswersDoNotOpenTheCircuit() {
+        when(productClient.deduct(anyString(), any())).thenThrow(m1Error(409, "INSUFFICIENT_STOCK"));
+
+        for (int i = 0; i < 7; i++) {
+            assertThatThrownBy(() -> service.confirm(ID, CONFIRM)).isInstanceOf(ConflictException.class);
+        }
+
+        verify(productClient, times(7)).deduct(anyString(), any());
+        assertThat(circuitBreakers.circuitBreaker("produits-service").getState()).isEqualTo(CircuitBreaker.State.CLOSED);
+    }
+
+    // ---------- suppression d'une saisie par erreur ----------
+
+    @Test
+    @DisplayName("Suppression : une commande manuelle que personne n'a traitee, avec sa fiche client")
+    void aMistakeCanBeDeleted() {
+        service.delete(ID, Optional.of("mrc_007"));
+
+        verify(orderRepository).delete(order);
+        verify(customerRepository).delete(order.getCustomer());
+        verifyNoInteractions(productClient, eventProducer);
+    }
+
+    @Test
+    @DisplayName("Suppression refusee : autre marchand (404), agent dessus, deja appelee, deja traitee ou venue d'une boutique (409)")
+    void aHandledOrderIsNeverDeleted() {
+        assertThatThrownBy(() -> service.delete(ID, Optional.of("mrc_008"))).isInstanceOf(ResourceNotFoundException.class);
+
+        order.setAssignedAgentId("agent1");
+        assertDeleteRefused();
+        order.setAssignedAgentId(null);
+
+        for (OrderStatus status : List.of(OrderStatus.TO_CALL_BACK, OrderStatus.CONFIRMED, OrderStatus.CANCELLED, OrderStatus.CLOSED)) {
+            order.setStatus(status);
+            assertDeleteRefused();
+        }
+        order.setStatus(OrderStatus.PENDING_CALL);
+
+        order.setSource("SHOPIFY");
+        assertDeleteRefused();
+        order.setSource("MANUAL");
+
+        call(CallOutcome.ANSWERED);
+        assertDeleteRefused();
+        verify(orderRepository, never()).delete(any());
+    }
+
+    private void assertDeleteRefused() {
+        assertThatThrownBy(() -> service.delete(ID, Optional.empty())).isInstanceOf(ConflictException.class);
     }
 
     private void assertOrderNotConfirmed() {

@@ -34,7 +34,7 @@ public class SecurityConfig {
     };
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http,
+    SecurityFilterChain securityFilterChain(HttpSecurity http, AuthErrorHandlers errors,
                                             @Value("${dropflow.security.enabled:true}") boolean securityEnabled) throws Exception {
         http.csrf(csrf -> csrf.disable())
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
@@ -47,10 +47,16 @@ public class SecurityConfig {
         http.authorizeHttpRequests(auth -> auth
                 .requestMatchers(PUBLIC).permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/webhooks/**").permitAll()
+                // Créer, modifier, supprimer : l'e-commerçant (ses boutiques seulement, voir ShopService) ou un administrateur
+                .requestMatchers(HttpMethod.POST, "/api/integrations/shops").hasAnyRole("ADMIN", "MERCHANT")
+                .requestMatchers(HttpMethod.PUT, "/api/integrations/shops/*").hasAnyRole("ADMIN", "MERCHANT")
+                .requestMatchers(HttpMethod.DELETE, "/api/integrations/shops/*").hasAnyRole("ADMIN", "MERCHANT")
                 .requestMatchers("/api/integrations/**").hasAnyRole("ADMIN", "MERCHANT", "SUPPORT")
                 .anyRequest().authenticated())
             .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> jwt.jwtAuthenticationConverter(
-                    token -> new JwtAuthenticationToken(token, realmRoles(token.getClaimAsMap("realm_access")), token.getSubject()))));
+                    token -> new JwtAuthenticationToken(token, realmRoles(token.getClaimAsMap("realm_access")), token.getSubject())))
+                .authenticationEntryPoint(errors))
+            .exceptionHandling(ex -> ex.authenticationEntryPoint(errors).accessDeniedHandler(errors));
         return http.build();
     }
 

@@ -8,4 +8,4 @@ const relay = createRelay({
   forward: ["x-shopify-hmac-sha256", "x-wc-webhook-signature"],
 });
 
-export { relay as GET, relay as POST, relay as PATCH };
+export { relay as GET, relay as POST, relay as PUT, relay as PATCH, relay as DELETE };

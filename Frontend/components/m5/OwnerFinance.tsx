@@ -5,9 +5,9 @@ import { ArrowDownLeft, ArrowUpRight, Banknote, Coins, Landmark, TrendingUp } fr
 import { toDate } from "@/lib/format";
 import { AreaChart, type Point } from "@/components/ui/charts";
 import { useLoad, useSubmit } from "@/components/ui/hooks";
-import { dateTime, EmptyState, ErrorBanner, Field, Modal, Pager, Pill, plural, Skeleton, StatCard, tnd, Toast, type ToastMsg } from "@/components/ui/kit";
+import { ConfirmDialog, dateTime, EmptyState, ErrorBanner, Field, Modal, Pager, Pill, plural, Skeleton, StatCard, tnd, Toast, type ToastMsg } from "@/components/ui/kit";
 import { CountUp } from "@/components/ui/motion";
-import { m5, movementLabel, parseAmount, PAYOUT_META, type Movement } from "@/lib/m5";
+import { m5, movementLabel, parseAmount, PAYOUT_META, type Movement, type Payout } from "@/lib/m5";
 
 const PAGE_SIZE = 10;
 const day = (iso: string) => toDate(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
@@ -30,6 +30,8 @@ export default function OwnerFinance({ kind, ownerId, name }: { kind: "merchant"
     { key: ownerId, every: 15000 }
   );
   const [asking, setAsking] = useState(false);
+  const [editing, setEditing] = useState<Payout | null>(null);
+  const [cancelling, setCancelling] = useState<Payout | null>(null);
   const [page, setPage] = useState(1);
   const [toast, setToast] = useState<ToastMsg>(null);
   const points = useMemo(() => curve(data?.history ?? []), [data]);
@@ -101,12 +103,26 @@ export default function OwnerFinance({ kind, ownerId, name }: { kind: "merchant"
                 {data.payouts.map((p) => (
                   <tr key={p.id}>
                     <td>{dateTime(p.requestedAt)}</td>
-                    <td data-label="Compte" className="max-w-[16rem] truncate">{p.paymentDetails ?? "—"}</td>
+                    <td data-label="Compte" className="max-w-[16rem]">
+                      <p className="truncate">{p.paymentDetails ?? "—"}</p>
+                      {p.status === "REQUESTED" && (
+                        <button type="button" className="df-btn is--small mt-2" onClick={() => setEditing(p)}>
+                          Changer le compte
+                        </button>
+                      )}
+                    </td>
                     <td data-label="Statut">
                       <Pill meta={PAYOUT_META[p.status]} live={p.status === "REQUESTED"} />
                       {p.note && <p className="df-small mt-1">{p.note}</p>}
+                      {p.status === "REQUESTED" && (
+                        <button type="button" className="df-btn is--small is--ghost mt-2 !flex" onClick={() => setCancelling(p)}>
+                          Annuler
+                        </button>
+                      )}
                     </td>
-                    <td data-label="Montant" className="text-right font-bold">{tnd(p.amount)}</td>
+                    <td data-label="Montant" className="text-right font-bold">
+                      {tnd(p.amount)}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -158,8 +174,58 @@ export default function OwnerFinance({ kind, ownerId, name }: { kind: "merchant"
           }}
         />
       )}
+      {editing && (
+        <AccountDialog
+          payout={editing}
+          onClose={() => setEditing(null)}
+          onDone={() => {
+            setEditing(null);
+            setToast({ kind: "success", text: "Compte modifié" });
+            reload();
+          }}
+        />
+      )}
+      {cancelling && (
+        <CancelPayoutDialog
+          payout={cancelling}
+          onClose={() => setCancelling(null)}
+          onDone={() => {
+            setCancelling(null);
+            setToast({ kind: "success", text: `${tnd(cancelling.amount)} remis dans votre solde` });
+            reload();
+          }}
+        />
+      )}
       <Toast toast={toast} onClose={() => setToast(null)} />
     </>
+  );
+}
+
+function AccountDialog({ payout, onClose, onDone }: { payout: Payout; onClose: () => void; onDone: () => void }) {
+  const [account, setAccount] = useState(payout.paymentDetails ?? "");
+  const { busy, error, submit } = useSubmit(() => m5.updatePayout(payout.id, { paymentMethod: payout.paymentMethod ?? "BANK_TRANSFER", paymentDetails: account.trim() }), onDone);
+  return (
+    <Modal title="Changer le compte" subtitle={`Virement de ${tnd(payout.amount)}. Pour changer le montant, annulez puis refaites la demande.`} submitLabel="Enregistrer" busy={busy} error={error} onClose={onClose} onSubmit={submit}>
+      <Field label="RIB du compte qui reçoit l'argent" id="payout-new-account">
+        <input id="payout-new-account" required autoFocus maxLength={255} value={account} onChange={(e) => setAccount(e.target.value)} className="df-input" autoComplete="off" />
+      </Field>
+    </Modal>
+  );
+}
+
+function CancelPayoutDialog({ payout, onClose, onDone }: { payout: Payout; onClose: () => void; onDone: () => void }) {
+  const { busy, error, submit } = useSubmit(() => m5.cancelPayout(payout.id), onDone);
+  return (
+    <ConfirmDialog
+      title={`Annuler le virement de ${tnd(payout.amount)} ?`}
+      body={error ?? "Le montant revient tout de suite dans votre solde."}
+      confirmLabel="Annuler le virement"
+      cancelLabel="Garder"
+      tone="warn"
+      busy={busy}
+      onConfirm={submit}
+      onClose={onClose}
+    />
   );
 }
 

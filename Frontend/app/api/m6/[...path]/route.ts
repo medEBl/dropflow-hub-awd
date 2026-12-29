@@ -7,4 +7,4 @@ const relay = createRelay({
   allowed: /^exchanges(\/|$)/,
 });
 
-export { relay as GET, relay as POST, relay as PUT };
+export { relay as GET, relay as POST, relay as PUT, relay as DELETE };

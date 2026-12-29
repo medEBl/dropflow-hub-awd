@@ -11,5 +11,7 @@ public interface ShopRepository extends JpaRepository<Shop, UUID> {
 
     boolean existsByDomainIgnoreCase(String domain);
 
+    boolean existsByDomainIgnoreCaseAndIdNot(String domain, UUID id);
+
     List<Shop> findByMerchantId(String merchantId);
 }

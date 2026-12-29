@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, Clock, Inbox, PackageCheck, PauseCircle, Pencil, PlayCircle, RefreshCw, Send, XCircle } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { CheckCircle2, Clock, Inbox, PackageCheck, PauseCircle, Pencil, PlayCircle, RefreshCw, Send, Trash2, XCircle } from "lucide-react";
 import { ProductPicker, useCatalog, type Picked } from "@/components/m1/catalog";
 import { useLoad, useSubmit } from "@/components/ui/hooks";
 import {
@@ -55,6 +56,10 @@ export default function ShopDetail({ id, user }: { id: string; user: CurrentUser
   const [opened, setOpened] = useState<ReceivedOrder | null>(null);
   const [testing, setTesting] = useState(false);
   const [pausing, setPausing] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const router = useRouter();
+  const remove = useSubmit(() => shops.remove(id), () => router.push("/integrations"));
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<ToastMsg>(null);
   const root = useEnter<HTMLDivElement>();
@@ -106,6 +111,14 @@ export default function ShopDetail({ id, user }: { id: string; user: CurrentUser
               {counts.QUARANTINED > 0 && (
                 <button type="button" onClick={retry} disabled={busy} className="df-btn">
                   <RefreshCw className={`df-btn__icon ${busy ? "animate-spin" : ""}`} /> Relancer {plural(counts.QUARANTINED, "commande")}
+                </button>
+              )}
+              <button type="button" onClick={() => setEditing(true)} className="df-btn">
+                <Pencil className="df-btn__icon" /> Modifier
+              </button>
+              {orders.length === 0 && (
+                <button type="button" onClick={() => setRemoving(true)} className="df-btn is--warn">
+                  <Trash2 className="df-btn__icon" /> Supprimer
                 </button>
               )}
               <button type="button" onClick={() => (shop.active ? setPausing(true) : setActive(true))} disabled={busy} className="df-btn">
@@ -214,6 +227,28 @@ export default function ShopDetail({ id, user }: { id: string; user: CurrentUser
           }}
         />
       )}
+      {editing && (
+        <EditDialog
+          shop={shop}
+          onClose={() => setEditing(false)}
+          onDone={() => {
+            setEditing(false);
+            setToast({ kind: "success", text: "Boutique modifiée" });
+            reload();
+          }}
+        />
+      )}
+      {removing && (
+        <ConfirmDialog
+          title={`Supprimer ${shop.name} ?`}
+          body={remove.error ?? "Cette boutique n'a reçu aucune commande. Elle disparaîtra définitivement."}
+          confirmLabel="Supprimer"
+          tone="warn"
+          busy={remove.busy}
+          onConfirm={remove.submit}
+          onClose={() => setRemoving(false)}
+        />
+      )}
       {pausing && (
         <ConfirmDialog
           title={`Mettre ${shop.name} en pause ?`}
@@ -227,6 +262,22 @@ export default function ShopDetail({ id, user }: { id: string; user: CurrentUser
       )}
       <Toast toast={toast} onClose={() => setToast(null)} />
     </div>
+  );
+}
+
+function EditDialog({ shop, onClose, onDone }: { shop: Shop; onClose: () => void; onDone: () => void }) {
+  const [name, setName] = useState(shop.name);
+  const [domain, setDomain] = useState(shop.domain);
+  const { busy, error, submit } = useSubmit(() => shops.update(shop.id, { name: name.trim(), domain: domain.trim() }), onDone);
+  return (
+    <Modal title="Modifier la boutique" subtitle="Le lien et la clé de sécurité ne changent pas." submitLabel="Enregistrer" busy={busy} error={error} onClose={onClose} onSubmit={submit}>
+      <Field label="Nom de la boutique" id="edit-shop-name">
+        <input id="edit-shop-name" required autoFocus maxLength={120} value={name} onChange={(e) => setName(e.target.value)} className="df-input" />
+      </Field>
+      <Field label="Adresse de la boutique" id="edit-shop-domain">
+        <input id="edit-shop-domain" required value={domain} onChange={(e) => setDomain(e.target.value)} className="df-input" autoCapitalize="none" spellCheck={false} />
+      </Field>
+    </Modal>
   );
 }
 

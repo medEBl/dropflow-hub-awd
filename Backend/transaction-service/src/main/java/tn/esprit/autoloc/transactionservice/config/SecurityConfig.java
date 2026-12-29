@@ -16,6 +16,8 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.web.SecurityFilterChain;
 
+import tn.esprit.autoloc.transactionservice.security.AuthErrorHandlers;
+
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
@@ -31,7 +33,7 @@ public class SecurityConfig {
     };
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, AuthErrorHandlers errors) throws Exception {
         http.csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
@@ -62,7 +64,8 @@ public class SecurityConfig {
                             .map(role -> (GrantedAuthority) new SimpleGrantedAuthority("ROLE_" + role))
                             .toList();
                     return new JwtAuthenticationToken(token, authorities, token.getSubject());
-                })));
+                })).authenticationEntryPoint(errors))
+                .exceptionHandling(ex -> ex.authenticationEntryPoint(errors).accessDeniedHandler(errors));
         return http.build();
     }
 }

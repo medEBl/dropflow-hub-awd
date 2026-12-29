@@ -2,14 +2,17 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Ban, CheckCircle2, ClipboardCheck, PackageOpen, XCircle } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowRight, Ban, CheckCircle2, ClipboardCheck, PackageOpen, Pencil, Trash2, XCircle } from "lucide-react";
 import { ItemName, useProducts } from "@/components/m1/catalog";
+import { variantLabel } from "@/components/m1/ui";
+import type { Product } from "@/lib/m1";
 import { useLoad, useSubmit } from "@/components/ui/hooks";
-import { dateTime, ErrorBanner, Field, Modal, Note, PageHeader, Skeleton, Steps, Toast, type ToastMsg } from "@/components/ui/kit";
+import { ConfirmDialog, dateTime, ErrorBanner, Field, Modal, Note, PageHeader, Skeleton, Steps, Toast, type ToastMsg } from "@/components/ui/kit";
 import { useEnter } from "@/components/ui/motion";
 import { PersonName, UserName } from "@/components/ui/people";
 import { ApiError } from "@/lib/http";
-import { can, CONDITION_LABEL, exchanges, REASON_LABEL, RESTOCKABLE, STATUS_META, type Exchange, type ItemCondition } from "@/lib/m6";
+import { can, CONDITION_LABEL, exchanges, REASON_LABEL, RESTOCKABLE, STATUS_META, type Exchange, type ExchangeReason, type ItemCondition } from "@/lib/m6";
 import { hasRole, type CurrentUser } from "@/lib/roles";
 import { ExchangeStatusBadge } from "./ui";
 
@@ -26,6 +29,10 @@ export default function ExchangeDetail({ id, user }: { id: string; user: Current
   );
   const [action, setAction] = useState<Action | null>(null);
   const [toast, setToast] = useState<ToastMsg>(null);
+  const [editing, setEditing] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const router = useRouter();
+  const remove = useSubmit(() => exchanges.remove(Number(id)), () => router.push("/exchanges"));
   const known = useProducts(item ? [item.productId, item.replacementProductId] : []);
   const root = useEnter<HTMLDivElement>();
 
@@ -50,9 +57,17 @@ export default function ExchangeDetail({ id, user }: { id: string; user: Current
         actions={
           <>
             {pending && can.cancel(user.roles) && (
-              <button type="button" className="df-btn is--ghost" onClick={() => setAction("cancel")}>
-                Annuler la demande
-              </button>
+              <>
+                <button type="button" className="df-btn is--ghost" onClick={() => setAction("cancel")}>
+                  Annuler la demande
+                </button>
+                <button type="button" className="df-btn is--ghost" onClick={() => setRemoving(true)}>
+                  <Trash2 className="df-btn__icon" /> Supprimer
+                </button>
+                <button type="button" className="df-btn" onClick={() => setEditing(true)}>
+                  <Pencil className="df-btn__icon" /> Modifier
+                </button>
+              </>
             )}
             {(pending || inspected) && can.decide(user.roles) && (
               <button type="button" className="df-btn is--warn" onClick={() => setAction("reject")}>
@@ -170,10 +185,84 @@ export default function ExchangeDetail({ id, user }: { id: string; user: Current
         </section>
       </div>
 
+      {editing && (
+        <EditDialog
+          item={item}
+          product={product}
+          onClose={() => setEditing(false)}
+          onDone={() => {
+            setEditing(false);
+            done("Demande modifiée");
+          }}
+        />
+      )}
+      {removing && (
+        <ConfirmDialog
+          title={`Supprimer l'échange #${item.id} ?`}
+          body={remove.error ?? "Seulement pour une demande faite par erreur : elle disparaîtra définitivement. Pour garder une trace, annulez-la plutôt."}
+          confirmLabel="Supprimer"
+          cancelLabel="Garder"
+          tone="warn"
+          busy={remove.busy}
+          onConfirm={remove.submit}
+          onClose={() => setRemoving(false)}
+        />
+      )}
       {action === "inspect" && <InspectDialog item={item} onClose={() => setAction(null)} onDone={() => done("Contrôle enregistré")} />}
       {action && action !== "inspect" && <DecideDialog item={item} action={action} onClose={() => setAction(null)} onDone={done} />}
       <Toast toast={toast} onClose={() => setToast(null)} />
     </div>
+  );
+}
+
+/** Corriger la demande tant que l'article n'est pas revenu. */
+function EditDialog({ item, product, onClose, onDone }: { item: Exchange; product?: Product; onClose: () => void; onDone: () => void }) {
+  const same = item.replacementProductId === item.productId;
+  const [reason, setReason] = useState<ExchangeReason>(item.reason);
+  const [quantity, setQuantity] = useState(item.quantity);
+  const [replacement, setReplacement] = useState(same ? "" : item.replacementProductId);
+  const [description, setDescription] = useState(item.description ?? "");
+  const { busy, error, submit } = useSubmit(
+    () => exchanges.update(item.id, { reason, quantity, description: description.trim() || undefined, replacementProductId: replacement.trim() || undefined }),
+    onDone
+  );
+  const variants = product?.variants.filter((v) => v.sku === replacement || (v.active && v.sku !== item.returnedSku)) ?? [];
+  // Un remplacement qui n'est pas une variante de ce produit reste modifiable à la main.
+  const listed = !!product && (replacement === "" || variants.some((v) => v.sku === replacement));
+  return (
+    <Modal title="Modifier la demande" submitLabel="Enregistrer" busy={busy} error={error} onClose={onClose} onSubmit={submit}>
+      <div className="grid sm:grid-cols-2 gap-4">
+        <Field label="Raison" id="edit-reason">
+          <select id="edit-reason" value={reason} onChange={(e) => setReason(e.target.value as ExchangeReason)} className="df-input df-select">
+            {Object.entries(REASON_LABEL).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Quantité" id="edit-qty">
+          <input id="edit-qty" type="number" required min={1} max={100} value={quantity || ""} onChange={(e) => setQuantity(Number(e.target.value))} className="df-input" />
+        </Field>
+      </div>
+      <Field label="Remplacer par" id="edit-replacement" hint={listed ? undefined : "Laissez vide pour envoyer le même article."}>
+        {listed ? (
+          <select id="edit-replacement" value={replacement} onChange={(e) => setReplacement(e.target.value)} className="df-input df-select">
+            <option value="">Le même article</option>
+            {variants.map((v) => (
+              <option key={v.sku} value={v.sku} disabled={v.sku !== replacement && (v.availableStock ?? 0) < quantity}>
+                {variantLabel(v)}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <input id="edit-replacement" maxLength={64} value={replacement} onChange={(e) => setReplacement(e.target.value)} className="df-input" />
+        )}
+      </Field>
+      <Field label="Expliquez le problème (facultatif)" id="edit-description">
+        <textarea id="edit-description" rows={3} maxLength={500} value={description} onChange={(e) => setDescription(e.target.value)} className="df-input" />
+      </Field>
+    </Modal>
   );
 }
 

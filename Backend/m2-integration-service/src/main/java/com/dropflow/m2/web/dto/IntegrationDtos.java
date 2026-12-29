@@ -23,13 +23,22 @@ import jakarta.validation.constraints.Size;
 /** Contrats d'échange REST de integration-service (records immuables). */
 public final class IntegrationDtos {
 
+    private static final String DOMAIN = "^[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$";
+    private static final String DOMAIN_MESSAGE = "doit être un nom de domaine, ex. ma-boutique.myshopify.com";
+
     private IntegrationDtos() {
     }
 
     public record ConnectShopRequest(
             @NotBlank @Size(max = 120) @Schema(example = "DropFlow Tunis") String name,
             @NotNull @Schema(example = "SHOPIFY") Platform platform,
-            @NotBlank @Pattern(regexp = "^[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$", message = "doit être un nom de domaine, ex. ma-boutique.myshopify.com")
+            @NotBlank @Pattern(regexp = DOMAIN, message = DOMAIN_MESSAGE)
+            @Schema(example = "dropflow-tunis.myshopify.com") String domain) {
+    }
+
+    public record UpdateShopRequest(
+            @NotBlank @Size(max = 120) @Schema(example = "DropFlow Tunis") String name,
+            @NotBlank @Pattern(regexp = DOMAIN, message = DOMAIN_MESSAGE)
             @Schema(example = "dropflow-tunis.myshopify.com") String domain) {
     }
 

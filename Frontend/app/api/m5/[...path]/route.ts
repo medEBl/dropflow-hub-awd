@@ -11,10 +11,14 @@ const ROUTES: { method: string; path: RegExp; roles: string[] }[] = [
   { method: "GET", path: new RegExp(`^settlements/merchant/${ID}$`), roles: [...MERCHANT_ROLES, ...STAFF_ROLES] },
   { method: "GET", path: /^payouts$/, roles: [...MERCHANT_ROLES, ...STAFF_ROLES] },
   { method: "POST", path: /^payouts$/, roles: MERCHANT_ROLES },
+  { method: "PUT", path: /^payouts\/\d+$/, roles: MERCHANT_ROLES },
+  { method: "DELETE", path: /^payouts\/\d+$/, roles: MERCHANT_ROLES },
   { method: "PUT", path: /^payouts\/\d+\/(approve|reject)$/, roles: STAFF_ROLES },
   { method: "POST", path: /^settlements\/calculate$/, roles: STAFF_ROLES },
   { method: "GET", path: /^transactions\/platform\/(commissions|report|commission-rules)$/, roles: STAFF_ROLES },
   { method: "POST", path: /^transactions\/platform\/commission-rules$/, roles: STAFF_ROLES },
+  { method: "PUT", path: /^transactions\/platform\/commission-rules\/\d+$/, roles: STAFF_ROLES },
+  { method: "DELETE", path: /^transactions\/platform\/commission-rules\/\d+$/, roles: STAFF_ROLES },
 ];
 
 const relay = createRelay({
@@ -23,4 +27,4 @@ const relay = createRelay({
   roles: (method, path) => ROUTES.find((route) => route.method === method && route.path.test(path))?.roles,
 });
 
-export { relay as GET, relay as POST, relay as PUT };
+export { relay as GET, relay as POST, relay as PUT, relay as DELETE };

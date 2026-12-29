@@ -7,6 +7,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 import tn.esprit.autoloc.transactionservice.dto.PayoutDecisionDTO;
 import tn.esprit.autoloc.transactionservice.dto.PayoutRequestDTO;
 import tn.esprit.autoloc.transactionservice.dto.PayoutResponseDTO;
+import tn.esprit.autoloc.transactionservice.dto.PayoutUpdateDTO;
 import tn.esprit.autoloc.transactionservice.enums.PayoutStatus;
 import tn.esprit.autoloc.transactionservice.security.WalletAccess;
 import tn.esprit.autoloc.transactionservice.service.PayoutService;
@@ -52,8 +54,37 @@ public class PayoutController {
     @Operation(summary = "Lister les retraits", description = "Tous pour le financier, les siens pour un marchand.")
     public List<PayoutResponseDTO> list(@RequestParam(required = false) PayoutStatus status,
                                         Authentication authentication) {
-        return payoutService.list(
-                walletAccess.isStaff(authentication) ? null : walletAccess.merchantId(authentication), status);
+        return payoutService.list(owner(authentication), status);
+    }
+
+    @GetMapping("/{id}")
+    @PreAuthorize("hasAnyRole('MERCHANT','ADMIN','FINANCE_AGENT')")
+    @Operation(summary = "Consulter un retrait", description = "404 si le retrait est celui d'un autre marchand.")
+    public PayoutResponseDTO get(@PathVariable Long id, Authentication authentication) {
+        return payoutService.get(id, owner(authentication));
+    }
+
+    @PutMapping("/{id}")
+    @PreAuthorize("hasRole('MERCHANT')")
+    @Operation(summary = "Corriger le compte qui reçoit l'argent",
+            description = "Avant la décision seulement (409 ensuite). Pour changer le montant : annuler, puis refaire une demande.")
+    public PayoutResponseDTO update(@PathVariable Long id, @Valid @RequestBody PayoutUpdateDTO request,
+                                    Authentication authentication) {
+        return payoutService.updateAccount(id, walletAccess.merchantId(authentication), request);
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasRole('MERCHANT')")
+    @Operation(summary = "Annuler sa demande de retrait",
+            description = "Avant la décision seulement (409 ensuite). Le montant revient dans le solde ; "
+                    + "la demande reste visible au statut CANCELLED, car une trace financière n'est jamais effacée.")
+    public void cancel(@PathVariable Long id, Authentication authentication) {
+        payoutService.cancel(id, walletAccess.merchantId(authentication));
+    }
+
+    private String owner(Authentication authentication) {
+        return walletAccess.isStaff(authentication) ? null : walletAccess.merchantId(authentication);
     }
 
     @PutMapping("/{id}/approve")

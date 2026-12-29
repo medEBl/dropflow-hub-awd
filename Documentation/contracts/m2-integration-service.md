@@ -33,9 +33,12 @@
 ## 2. Contrats
 
 **API** (via la Gateway) : `POST /api/webhooks/{shopId}/orders` (public, HMAC) ; `POST|GET /api/integrations/shops`,
-`GET|PATCH /api/integrations/shops/{id}`, `GET /api/integrations/shops/{id}/orders?status=`,
+`GET|PATCH|PUT|DELETE /api/integrations/shops/{id}`, `GET /api/integrations/shops/{id}/orders?status=`,
 `POST /api/integrations/shops/{id}/sync`, `GET /api/integrations/shops/{id}/logs`, `GET /api/integrations/orders/{id}`,
 `GET /api/integrations/logs` (rôles `ADMIN`, `MERCHANT`, `SUPPORT`).
+Un e-commerçant ne voit que ses boutiques, leurs commandes et leurs journaux (**404** pour celles d'un autre) ; `ADMIN` et
+`SUPPORT` voient tout. Créer, modifier (`PUT` : nom, domaine) et supprimer : `ADMIN`, `MERCHANT`. `DELETE` répond **204**, ou
+**409** si la boutique a déjà reçu une commande : on la désactive (`PATCH {"active": false}`) pour garder son historique.
 
 **Événements** (exchange `dropflow.events.topic`, files durables avec DLQ sur `dropflow.events.dlx`) :
 

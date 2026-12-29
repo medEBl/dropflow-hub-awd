@@ -3,6 +3,7 @@ package com.dropflow.support.ticket;
 import com.dropflow.support.ticket.dto.CreateTicketRequest;
 import com.dropflow.support.ticket.dto.ReplyRequest;
 import com.dropflow.support.ticket.dto.TicketResponse;
+import com.dropflow.support.ticket.dto.UpdateTicketRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -10,8 +11,10 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -19,6 +22,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
@@ -58,6 +62,31 @@ public class TicketController {
     @GetMapping("/{id}")
     public TicketResponse get(@PathVariable String id) {
         return ticketService.get(id);
+    }
+
+    @Operation(summary = "Correct a question nobody answered yet (its merchant or ADMIN)")
+    @ApiResponse(responseCode = "200", description = "Updated")
+    @ApiResponse(responseCode = "400", description = "Validation error",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "404", description = "Not found",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "409", description = "Already answered or closed",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+    @PutMapping("/{id}")
+    public TicketResponse update(@PathVariable String id, @Valid @RequestBody UpdateTicketRequest request) {
+        return ticketService.update(id, request);
+    }
+
+    @Operation(summary = "Delete a question nobody answered yet (its merchant or ADMIN)")
+    @ApiResponse(responseCode = "204", description = "Deleted")
+    @ApiResponse(responseCode = "404", description = "Not found",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "409", description = "Already answered or closed",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable String id) {
+        ticketService.delete(id);
     }
 
     @Operation(summary = "Answer a ticket (roles SUPPORT, ADMIN)", description = "OPEN | ANSWERED -> ANSWERED")

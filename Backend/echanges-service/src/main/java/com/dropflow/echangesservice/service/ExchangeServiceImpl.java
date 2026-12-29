@@ -7,12 +7,14 @@ import com.dropflow.echangesservice.dto.ExchangeResponse;
 import com.dropflow.echangesservice.dto.ExchangeStatusResponse;
 import com.dropflow.echangesservice.dto.InspectionRequest;
 import com.dropflow.echangesservice.dto.RejectRequest;
+import com.dropflow.echangesservice.dto.UpdateExchangeRequest;
 import com.dropflow.echangesservice.entity.ExchangeRequest;
 import com.dropflow.echangesservice.entity.enums.ExchangeStatus;
 import com.dropflow.echangesservice.entity.enums.OrderVerification;
 import com.dropflow.echangesservice.client.dto.ProductAvailability;
 import com.dropflow.echangesservice.exception.DependencyUnavailableException;
 import com.dropflow.echangesservice.exception.DuplicateExchangeException;
+import com.dropflow.echangesservice.exception.ExchangeLockedException;
 import com.dropflow.echangesservice.exception.ExchangeNotFoundException;
 import com.dropflow.echangesservice.exception.InvalidStateTransitionException;
 import com.dropflow.echangesservice.exception.OrderNotEligibleException;
@@ -98,6 +100,24 @@ public class ExchangeServiceImpl implements ExchangeService {
         return mapper.toResponse(load(id));
     }
 
+    /** The order is checked again: the new quantity must still fit what the customer bought. */
+    @Override
+    public ExchangeResponse update(Long id, UpdateExchangeRequest request) {
+        ExchangeRequest exchange = loadPending(id);
+        mapper.apply(request, exchange);
+        exchange.setOrderVerification(askM3(exchange, HttpStatus.BAD_REQUEST) == OrderCheck.VERIFIED
+                ? OrderVerification.VERIFIED : OrderVerification.UNVERIFIED);
+        log.info("Exchange {} edited", id);
+        return mapper.toResponse(exchangeRepository.saveAndFlush(exchange));
+    }
+
+    /** For a request opened by mistake. One that was inspected or decided stays, for the history. */
+    @Override
+    public void delete(Long id) {
+        exchangeRepository.delete(loadPending(id));
+        log.info("Exchange {} deleted", id);
+    }
+
     @Override
     public ExchangeStatusResponse inspect(Long id, InspectionRequest request) {
         ExchangeRequest exchange = load(id);
@@ -155,6 +175,14 @@ public class ExchangeServiceImpl implements ExchangeService {
     private ExchangeRequest load(Long id) {
         return exchangeRepository.findWithInspectionById(id)
                 .orElseThrow(() -> new ExchangeNotFoundException(id));
+    }
+
+    private ExchangeRequest loadPending(Long id) {
+        ExchangeRequest exchange = load(id);
+        if (exchange.getStatus() != ExchangeStatus.PENDING_VERIFICATION) {
+            throw new ExchangeLockedException(id, exchange.getStatus());
+        }
+        return exchange;
     }
 
     /** Checks the order with M3 and notes which size is returned. A definite "no" is thrown with the given status. */

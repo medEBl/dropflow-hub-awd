@@ -18,12 +18,15 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import tn.esprit.autoloc.transactionservice.dto.PlatformCommissionResponseDTO;
 import tn.esprit.autoloc.transactionservice.dto.ApiErrorResponse;
@@ -206,6 +209,23 @@ public class FinancialTransactionController {
     @Operation(summary = "Ajouter une règle de commission", description = "S'applique aux livraisons à partir de validFrom.")
     public ResponseEntity<CommissionRuleDTO> addCommissionRule(@Valid @RequestBody CommissionRuleDTO request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(commissionService.create(request));
+    }
+
+    @PutMapping("/platform/commission-rules/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN','FINANCE_AGENT')")
+    @SecurityRequirement(name = "keycloakBearer")
+    @Operation(summary = "Modifier une règle qui n'a pas encore commencé", description = "409 si la règle est déjà appliquée.")
+    public CommissionRuleDTO updateCommissionRule(@PathVariable Long id, @Valid @RequestBody CommissionRuleDTO request) {
+        return commissionService.update(id, request);
+    }
+
+    @DeleteMapping("/platform/commission-rules/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAnyRole('ADMIN','FINANCE_AGENT')")
+    @SecurityRequirement(name = "keycloakBearer")
+    @Operation(summary = "Supprimer une règle qui n'a pas encore commencé", description = "409 si la règle est déjà appliquée.")
+    public void deleteCommissionRule(@PathVariable Long id) {
+        commissionService.delete(id);
     }
 
     private void requireMerchantOwner(String merchantId) {

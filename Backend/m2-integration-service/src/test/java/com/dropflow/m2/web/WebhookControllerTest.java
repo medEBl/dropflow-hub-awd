@@ -20,6 +20,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 
+import com.dropflow.m2.config.AuthErrorHandlers;
 import com.dropflow.m2.config.SecurityConfig;
 import com.dropflow.m2.domain.Platform;
 import com.dropflow.m2.domain.RawOrder;
@@ -28,7 +29,7 @@ import com.dropflow.m2.service.WebhookService;
 
 /** Contrat HTTP du webhook, sécurité activée (comme en production). */
 @WebMvcTest(WebhookController.class)
-@Import({SecurityConfig.class, ApiExceptionHandler.class})
+@Import({SecurityConfig.class, AuthErrorHandlers.class, ApiExceptionHandler.class})
 class WebhookControllerTest {
 
     private static final UUID SHOP_ID = UUID.randomUUID();

@@ -60,6 +60,12 @@
             <artifactId>spring-cloud-starter-openfeign</artifactId>
         </dependency>
 
+        <!-- Circuit breaker Resilience4j autour des appels a M1 -->
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-circuitbreaker-resilience4j</artifactId>
+        </dependency>
+
         <!-- Enregistrement dans Eureka -->
         <dependency>
             <groupId>org.springframework.cloud</groupId>

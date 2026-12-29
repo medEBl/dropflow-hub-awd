@@ -52,6 +52,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return pd;
     }
 
+    @ExceptionHandler(ExchangeLockedException.class)
+    public ProblemDetail handleLocked(ExchangeLockedException ex, HttpServletRequest req) {
+        return problem(HttpStatus.CONFLICT, "exchange-locked", "Exchange locked", ex.getMessage(), req.getRequestURI());
+    }
+
     @ExceptionHandler(DuplicateExchangeException.class)
     public ProblemDetail handleDuplicate(DuplicateExchangeException ex, HttpServletRequest req) {
         return problem(HttpStatus.CONFLICT, "duplicate-exchange", "Duplicate exchange request", ex.getMessage(), req.getRequestURI());

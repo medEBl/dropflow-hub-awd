@@ -7,6 +7,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import tn.esprit.autoloc.transactionservice.dto.PayoutRequestDTO;
 import tn.esprit.autoloc.transactionservice.dto.PayoutStatusUpdateDTO;
+import tn.esprit.autoloc.transactionservice.dto.PayoutUpdateDTO;
 import tn.esprit.autoloc.transactionservice.entity.MerchantWallet;
 import tn.esprit.autoloc.transactionservice.entity.Payout;
 import tn.esprit.autoloc.transactionservice.entity.PayoutMovement;
@@ -15,6 +16,7 @@ import tn.esprit.autoloc.transactionservice.enums.PayoutMovementType;
 import tn.esprit.autoloc.transactionservice.exception.InsufficientBalanceException;
 import tn.esprit.autoloc.transactionservice.exception.InvalidFinancialAmountException;
 import tn.esprit.autoloc.transactionservice.exception.InvalidPayoutStatusTransitionException;
+import tn.esprit.autoloc.transactionservice.exception.ResourceNotFoundException;
 import tn.esprit.autoloc.transactionservice.repository.MerchantWalletRepository;
 import tn.esprit.autoloc.transactionservice.repository.PayoutRepository;
 import tn.esprit.autoloc.transactionservice.repository.PayoutMovementRepository;
@@ -193,6 +195,50 @@ class PayoutServiceTest {
         verify(payoutMovementRepository).save(movement.capture());
         assertEquals(PayoutMovementType.CANCELLED, movement.getValue().getMovementType());
         assertEquals(new BigDecimal("200.00"), movement.getValue().getBalanceChange());
+    }
+
+    @Test
+    void theOwnerCorrectsTheAccountThenCancelsAndGetsTheMoneyBack() {
+        Payout payout = requested();
+        MerchantWallet wallet = wallet("300.00");
+        when(payoutRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(payout));
+        when(merchantWalletRepository.findByMerchantIdForUpdate("mrc_20")).thenReturn(Optional.of(wallet));
+        when(payoutRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.updateAccount(1L, "mrc_20", new PayoutUpdateDTO("BANK_TRANSFER", " RIB 2 "));
+        assertEquals("RIB 2", payout.getPaymentDetails());
+
+        service.cancel(1L, "mrc_20");
+        assertEquals(PayoutStatus.CANCELLED, payout.getStatus());
+        assertEquals(new BigDecimal("500.00"), wallet.getAvailableBalance());
+        verify(payoutRepository, never()).delete(any());
+
+        assertThrows(InvalidPayoutStatusTransitionException.class, () -> service.cancel(1L, "mrc_20"));
+        assertEquals(new BigDecimal("500.00"), wallet.getAvailableBalance());
+    }
+
+    @Test
+    void anotherMerchantsPayoutDoesNotExistAndADecidedOneIsLocked() {
+        Payout payout = requested();
+        when(payoutRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(payout));
+        PayoutUpdateDTO account = new PayoutUpdateDTO("BANK_TRANSFER", "RIB 2");
+
+        assertThrows(ResourceNotFoundException.class, () -> service.updateAccount(1L, "mrc_21", account));
+        assertThrows(ResourceNotFoundException.class, () -> service.cancel(1L, "mrc_21"));
+
+        payout.setStatus(PayoutStatus.APPROVED);
+        assertThrows(InvalidPayoutStatusTransitionException.class, () -> service.updateAccount(1L, "mrc_20", account));
+        assertThrows(InvalidPayoutStatusTransitionException.class, () -> service.cancel(1L, "mrc_20"));
+        verifyNoInteractions(merchantWalletRepository, payoutMovementRepository);
+    }
+
+    private static Payout requested() {
+        Payout payout = new Payout();
+        payout.setOwnerId("mrc_20");
+        payout.setWalletType(tn.esprit.autoloc.transactionservice.enums.WalletType.MERCHANT);
+        payout.setAmount(new BigDecimal("200.00"));
+        payout.setStatus(PayoutStatus.REQUESTED);
+        return payout;
     }
 
     private MerchantWallet wallet(String balance) {

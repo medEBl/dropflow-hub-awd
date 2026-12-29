@@ -5,6 +5,7 @@ import com.dropflow.echangesservice.dto.ExchangeResponse;
 import com.dropflow.echangesservice.dto.ExchangeStatusResponse;
 import com.dropflow.echangesservice.dto.InspectionRequest;
 import com.dropflow.echangesservice.dto.InspectionResponse;
+import com.dropflow.echangesservice.dto.UpdateExchangeRequest;
 import com.dropflow.echangesservice.entity.ExchangeRequest;
 import com.dropflow.echangesservice.entity.ReturnInspection;
 import com.dropflow.echangesservice.integration.Skus;
@@ -27,11 +28,20 @@ public class ExchangeMapper {
         entity.setReason(dto.reason());
         entity.setDescription(dto.description());
         entity.setQuantity(dto.quantity());
-        entity.setReplacementProductId(
-                dto.replacementProductId() == null || dto.replacementProductId().isBlank()
-                        ? entity.getProductId()
-                        : dto.replacementProductId().trim());
+        entity.setReplacementProductId(replacement(dto.replacementProductId(), entity));
         return entity;
+    }
+
+    public void apply(UpdateExchangeRequest dto, ExchangeRequest entity) {
+        entity.setReason(dto.reason());
+        entity.setDescription(dto.description());
+        entity.setQuantity(dto.quantity());
+        entity.setReplacementProductId(replacement(dto.replacementProductId(), entity));
+    }
+
+    /** Nothing chosen = the same product again. */
+    private static String replacement(String wanted, ExchangeRequest entity) {
+        return wanted == null || wanted.isBlank() ? entity.getProductId() : wanted.trim();
     }
 
     public ReturnInspection toEntity(InspectionRequest dto) {

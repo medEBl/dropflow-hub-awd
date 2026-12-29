@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
 
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -36,14 +37,15 @@ public class OrderController {
     @ApiResponse(responseCode = "200", description = "Commande reçue", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "404", description = "Commande inconnue")
     @GetMapping("/orders/{rawOrderId}")
-    public ReceivedOrderDetailDto order(@PathVariable UUID rawOrderId) throws IOException {
-        OrderQueryService.OrderView view = queryService.order(rawOrderId);
+    public ReceivedOrderDetailDto order(@PathVariable UUID rawOrderId, Authentication authentication) throws IOException {
+        OrderQueryService.OrderView view = queryService.order(rawOrderId, Caller.scope(authentication));
         return new ReceivedOrderDetailDto(ReceivedOrderDto.of(view), objectMapper.readTree(view.raw().getPayload()));
     }
 
-    @Operation(summary = "Journal d'intégration (100 dernières entrées, toutes boutiques)")
+    @Operation(summary = "Journal d'intégration (100 dernières entrées)",
+            description = "Un e-commerçant voit ses boutiques ; un administrateur ou un conseiller les voit toutes.")
     @GetMapping("/logs")
-    public List<LogDto> logs() {
-        return queryService.logs(null).stream().map(LogDto::of).toList();
+    public List<LogDto> logs(Authentication authentication) {
+        return queryService.logsOfMerchant(Caller.scope(authentication)).stream().map(LogDto::of).toList();
     }
 }

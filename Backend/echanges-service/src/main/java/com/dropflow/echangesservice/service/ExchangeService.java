@@ -7,6 +7,7 @@ import com.dropflow.echangesservice.dto.ExchangeResponse;
 import com.dropflow.echangesservice.dto.ExchangeStatusResponse;
 import com.dropflow.echangesservice.dto.InspectionRequest;
 import com.dropflow.echangesservice.dto.RejectRequest;
+import com.dropflow.echangesservice.dto.UpdateExchangeRequest;
 import com.dropflow.echangesservice.entity.enums.ExchangeStatus;
 
 import java.util.List;
@@ -18,6 +19,10 @@ public interface ExchangeService {
     List<ExchangeResponse> findAll(ExchangeStatus status, String orderId, String merchantId);
 
     ExchangeResponse findById(Long id);
+
+    ExchangeResponse update(Long id, UpdateExchangeRequest request);
+
+    void delete(Long id);
 
     ExchangeStatusResponse inspect(Long id, InspectionRequest request);
 

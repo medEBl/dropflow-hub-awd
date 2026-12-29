@@ -38,6 +38,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import com.dropwear.m1.config.M1Properties;
 import com.dropwear.m1.config.SecurityConfig;
+import com.dropwear.m1.security.AuthErrorHandlers;
 import com.dropwear.m1.domain.Product;
 import com.dropwear.m1.domain.ProductStatus;
 import com.dropwear.m1.domain.ProductVariant;
@@ -59,7 +60,7 @@ import com.dropwear.m1.web.dto.StockDtos.DeductResponse;
  */
 @WebMvcTest(controllers = {ProductController.class, StockController.class})
 @AutoConfigureMockMvc(print = MockMvcPrint.NONE)
-@Import({SecurityConfig.class, ApiExceptionHandler.class, ActorResolver.class, M1Properties.class})
+@Import({SecurityConfig.class, AuthErrorHandlers.class, ApiExceptionHandler.class, ActorResolver.class, M1Properties.class})
 class ProductApiSecurityWebTest {
 
     @Autowired MockMvc mvc;
@@ -113,7 +114,9 @@ class ProductApiSecurityWebTest {
 
     @Test
     void requestsWithoutTokenAreRejectedWith401() throws Exception {
-        mvc.perform(get("/api/products")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/products")).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
+                .andExpect(jsonPath("$.instance").value("/api/products"));
         mvc.perform(post("/api/products").contentType(MediaType.APPLICATION_JSON).content(NEW_PRODUCT))
                 .andExpect(status().isUnauthorized());
         verifyNoInteractions(productService);

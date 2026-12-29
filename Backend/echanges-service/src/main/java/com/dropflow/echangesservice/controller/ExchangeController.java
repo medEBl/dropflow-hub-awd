@@ -9,6 +9,7 @@ import com.dropflow.echangesservice.dto.ExchangeResponse;
 import com.dropflow.echangesservice.dto.ExchangeStatusResponse;
 import com.dropflow.echangesservice.dto.InspectionRequest;
 import com.dropflow.echangesservice.dto.RejectRequest;
+import com.dropflow.echangesservice.dto.UpdateExchangeRequest;
 import com.dropflow.echangesservice.entity.enums.ExchangeStatus;
 import com.dropflow.echangesservice.service.ExchangeService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -19,8 +20,10 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -28,6 +31,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
@@ -77,6 +81,35 @@ public class ExchangeController {
     @GetMapping("/{id}")
     public ExchangeResponse get(@PathVariable Long id) {
         return visible(id);
+    }
+
+    @Operation(summary = "Correct a request before the inspection",
+            description = "Only while PENDING_VERIFICATION. The order, the returned item and the merchant never change.")
+    @ApiResponse(responseCode = "200", description = "Updated")
+    @ApiResponse(responseCode = "400", description = "Validation error, or quantity above what was bought",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "404", description = "Not found",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "409", description = "Already inspected, decided or cancelled",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+    @PutMapping("/{id}")
+    public ExchangeResponse update(@PathVariable Long id, @Valid @RequestBody UpdateExchangeRequest request) {
+        visible(id);
+        return exchangeService.update(id, request);
+    }
+
+    @Operation(summary = "Delete a request opened by mistake",
+            description = "Only while PENDING_VERIFICATION. To keep a trace, cancel it instead.")
+    @ApiResponse(responseCode = "204", description = "Deleted")
+    @ApiResponse(responseCode = "404", description = "Not found",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "409", description = "Already inspected, decided or cancelled",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable Long id) {
+        visible(id);
+        exchangeService.delete(id);
     }
 
     @Operation(summary = "Record the physical inspection of the returned item",

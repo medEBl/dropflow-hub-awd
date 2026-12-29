@@ -16,7 +16,7 @@ import tn.esprit.autoloc.transactionservice.enums.CommissionRuleType;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
-/** Rules are never edited: a new rule replaces the previous one from its date, so past settlements stay explainable. */
+/** A rule that has started is never edited: a new one replaces it from its date, so past settlements stay explainable. */
 @Entity
 @Table(name = "commission_rules")
 @Getter
@@ -39,6 +39,11 @@ public class CommissionRule {
     private LocalDate validFrom;
 
     public CommissionRule(CommissionRuleType type, BigDecimal rate, LocalDate validFrom) {
+        change(type, rate, validFrom);
+    }
+
+    /** Only for a rule that has not started yet (checked by CommissionService). */
+    public void change(CommissionRuleType type, BigDecimal rate, LocalDate validFrom) {
         this.type = type;
         this.rate = rate;
         this.validFrom = validFrom;

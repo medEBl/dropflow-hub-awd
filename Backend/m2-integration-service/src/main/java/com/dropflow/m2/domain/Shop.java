@@ -61,5 +61,12 @@ public class Shop {
     public String getMerchantId() { return merchantId; }
     public boolean isActive() { return active; }
     public void setActive(boolean active) { this.active = active; }
+
+    /** Corriger le nom ou l'adresse ; la plateforme et le secret restent les mêmes. */
+    public void rename(String name, String domain) {
+        this.name = name;
+        this.domain = domain;
+    }
+
     public Instant getCreatedAt() { return createdAt; }
 }

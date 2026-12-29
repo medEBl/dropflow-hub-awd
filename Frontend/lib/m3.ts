@@ -81,6 +81,9 @@ export const MAX_NO_ANSWER = 3;
 /** Statuts dans lesquels une commande est encore « à appeler » (appel, confirmation, annulation possibles). */
 export const CALLABLE: OrderStatus[] = ["PENDING_CALL", "TO_CALL_BACK"];
 
+/** Une saisie par erreur : commande manuelle dont personne ne s'est encore occupé. */
+export const deletable = (o: Order) => o.source === "MANUAL" && o.status === "PENDING_CALL" && !o.assignedAgentId && !o.attempts.length;
+
 // ---- Rôles (mêmes règles que le service) ----
 const ALIASES: Record<string, string> = {
   ECOMMERCANT: "MERCHANT",
@@ -123,5 +126,6 @@ export const orders = {
   call: (id: number, outcome: CallOutcome) => m3<Order>(`orders/${id}/calls`, send("POST", { outcome })),
   confirm: (id: number, verifiedAddress: string, notes?: string) => m3<Order>(`orders/${id}/confirm`, send("PUT", { verifiedAddress, notes })),
   cancel: (id: number, reason: string) => m3<Order>(`orders/${id}/cancel`, send("PUT", { reason })),
+  remove: (id: number) => m3<null>(`orders/${id}`, send("DELETE")),
   close: (id: number) => m3<Order>(`orders/${id}/close`, send("PUT", {})),
 };

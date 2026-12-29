@@ -87,7 +87,7 @@ export const parseAmount = (value: string) => (/^\d{1,10}([.,]\d{1,2})?$/.test(v
 /** Date locale AAAA-MM-JJ (toISOString donnerait la veille juste après minuit). */
 export const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
-const call = <T>(path: string, method: "GET" | "POST" | "PUT" = "GET", body?: unknown) =>
+const call = <T>(path: string, method: "GET" | "POST" | "PUT" | "DELETE" = "GET", body?: unknown) =>
   requestJson<T>("m5", path, method === "GET" ? undefined : send(method, body));
 
 const id = encodeURIComponent;
@@ -104,6 +104,8 @@ export const m5 = {
   payouts: (status?: PayoutStatus) => call<Payout[]>(`payouts${query({ status })}`),
   requestPayout: (body: { amount: number; paymentMethod: string; paymentDetails: string; idempotencyKey: string }) =>
     call<Payout>("payouts", "POST", body),
+  updatePayout: (payoutId: number, body: { paymentMethod: string; paymentDetails: string }) => call<Payout>(`payouts/${payoutId}`, "PUT", body),
+  cancelPayout: (payoutId: number) => call<null>(`payouts/${payoutId}`, "DELETE"),
   decidePayout: (payoutId: number, decision: "approve" | "reject", note?: string) =>
     call<Payout>(`payouts/${payoutId}/${decision}`, "PUT", { note: note || null }),
   report: (from: string, to: string) =>
@@ -111,6 +113,9 @@ export const m5 = {
   rules: () => call<CommissionRule[]>("transactions/platform/commission-rules"),
   addRule: (body: { type: CommissionRuleType; rate: number; validFrom: string }) =>
     call<CommissionRule>("transactions/platform/commission-rules", "POST", body),
+  updateRule: (ruleId: number, body: { type: CommissionRuleType; rate: number; validFrom: string }) =>
+    call<CommissionRule>(`transactions/platform/commission-rules/${ruleId}`, "PUT", body),
+  removeRule: (ruleId: number) => call<null>(`transactions/platform/commission-rules/${ruleId}`, "DELETE"),
   settle: (orderId: number, codCollected: number) =>
     call<Settlement>("settlements/calculate", "POST", { orderId, codCollected }),
 };

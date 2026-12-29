@@ -5,9 +5,9 @@ import { Banknote, CheckCircle2, Coins, Landmark, PackageCheck, Percent, Plus } 
 import { number } from "@/lib/format";
 import { ShareBar } from "@/components/ui/charts";
 import { useLoad, useSubmit } from "@/components/ui/hooks";
-import { dateTime, EmptyState, ErrorBanner, Field, Modal, Pill, Segments, Skeleton, StatCard, TableSkeleton, tnd, Toast, type ToastMsg } from "@/components/ui/kit";
+import { ConfirmDialog, dateTime, EmptyState, ErrorBanner, Field, Modal, Pill, Segments, Skeleton, StatCard, TableSkeleton, tnd, Toast, type ToastMsg } from "@/components/ui/kit";
 import { PersonName } from "@/components/ui/people";
-import { isoDay, m5, parseAmount, PAYOUT_META, type CommissionRuleType, type Payout } from "@/lib/m5";
+import { isoDay, m5, parseAmount, PAYOUT_META, type CommissionRule, type CommissionRuleType, type Payout } from "@/lib/m5";
 
 type Range = "7" | "30" | "90" | "custom";
 
@@ -258,6 +258,16 @@ const BASIS: Record<CommissionRuleType, string> = { MARGIN: "Bénéfice du vende
 function Commission({ onDone }: { onDone: (text: string) => void }) {
   const { data, error, reload } = useLoad(m5.rules);
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<CommissionRule | null>(null);
+  const [removing, setRemoving] = useState<CommissionRule | null>(null);
+  const remove = useSubmit(
+    () => m5.removeRule(removing!.id),
+    () => {
+      setRemoving(null);
+      onDone("Taux supprimé");
+      reload();
+    }
+  );
   const today = isoDay(new Date());
   const active = data?.filter((r) => r.validFrom <= today).sort((a, b) => b.validFrom.localeCompare(a.validFrom) || b.id - a.id)[0];
   return (
@@ -292,36 +302,65 @@ function Commission({ onDone }: { onDone: (text: string) => void }) {
                     {number(r.rate * 100, { maximumFractionDigits: 2 })} % {r.id === active?.id && <Pill meta={{ label: "Actuel", pill: "is--imported" }} />}
                   </td>
                   <td data-label="Calculé sur">{BASIS[r.type]}</td>
-                  <td data-label="À partir du">{r.validFrom.split("-").reverse().join("/")}</td>
+                  <td data-label="À partir du">
+                    {r.validFrom.split("-").reverse().join("/")}
+                    {r.validFrom > today && (
+                      <span className="inline-flex gap-2 ml-3">
+                        <button type="button" className="df-btn is--small" onClick={() => setEditing(r)}>
+                          Modifier
+                        </button>
+                        <button type="button" className="df-btn is--small is--ghost" onClick={() => setRemoving(r)}>
+                          Supprimer
+                        </button>
+                      </span>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
-      {adding && (
+      {(adding || editing) && (
         <RuleDialog
           today={today}
-          onClose={() => setAdding(false)}
+          rule={editing}
+          onClose={() => {
+            setAdding(false);
+            setEditing(null);
+          }}
           onDone={() => {
             setAdding(false);
-            onDone("Nouveau taux enregistré");
+            setEditing(null);
+            onDone("Taux enregistré");
             reload();
           }}
+        />
+      )}
+      {removing && (
+        <ConfirmDialog
+          title="Supprimer ce taux ?"
+          body={remove.error ?? "Il n'a pas encore commencé : aucune commande n'est concernée."}
+          confirmLabel="Supprimer"
+          tone="warn"
+          busy={remove.busy}
+          onConfirm={remove.submit}
+          onClose={() => setRemoving(null)}
         />
       )}
     </section>
   );
 }
 
-function RuleDialog({ today, onClose, onDone }: { today: string; onClose: () => void; onDone: () => void }) {
-  const [type, setType] = useState<CommissionRuleType>("MARGIN");
-  const [percent, setPercent] = useState("");
-  const [validFrom, setValidFrom] = useState(today);
+function RuleDialog({ today, rule, onClose, onDone }: { today: string; rule: CommissionRule | null; onClose: () => void; onDone: () => void }) {
+  const [type, setType] = useState<CommissionRuleType>(rule?.type ?? "MARGIN");
+  const [percent, setPercent] = useState(rule ? String(Number((rule.rate * 100).toFixed(2))) : "");
+  const [validFrom, setValidFrom] = useState(rule?.validFrom ?? today);
   const value = parseAmount(percent);
   const { busy, error, submit } = useSubmit(async () => {
     if (Number.isNaN(value) || value > 100) throw new Error("Entrez un taux entre 0,01 et 100 %.");
-    await m5.addRule({ type, rate: Number((value / 100).toFixed(4)), validFrom });
+    const body = { type, rate: Number((value / 100).toFixed(4)), validFrom };
+    await (rule ? m5.updateRule(rule.id, body) : m5.addRule(body));
   }, onDone);
   return (
     <Modal title="Changer la commission" subtitle="Les commandes déjà payées ne changent pas." submitLabel="Enregistrer" busy={busy} error={error} onClose={onClose} onSubmit={submit}>

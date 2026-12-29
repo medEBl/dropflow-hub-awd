@@ -30,6 +30,7 @@ import tn.esprit.autoloc.transactionservice.dto.SettlementRequestDTO;
 import tn.esprit.autoloc.transactionservice.dto.SettlementResponseDTO;
 import tn.esprit.autoloc.transactionservice.dto.ApiErrorResponse;
 import tn.esprit.autoloc.transactionservice.enums.SettlementStatus;
+import tn.esprit.autoloc.transactionservice.exception.ResourceNotFoundException;
 import tn.esprit.autoloc.transactionservice.service.SettlementService;
 import tn.esprit.autoloc.transactionservice.service.TrustedDeliverySource;
 
@@ -111,12 +112,12 @@ public class SettlementController {
     })
     public ResponseEntity<SettlementStatus> getSettlementStatus(@Parameter(description = "Identifiant de commande") @PathVariable Long orderId) {
         if (orderId == null || orderId <= 0) {
-            return ResponseEntity.badRequest().build();
+            throw new IllegalArgumentException("Order ID must be positive");
         }
 
         return settlementService.checkSettlementStatus(orderId)
                 .map(ResponseEntity::ok)
-                .orElseGet(() -> ResponseEntity.notFound().build());
+                .orElseThrow(() -> noSettlement(orderId));
     }
 
     @GetMapping("/{orderId}")
@@ -130,6 +131,10 @@ public class SettlementController {
     public ResponseEntity<SettlementResponseDTO> getSettlement(@Parameter(description = "Identifiant de commande") @PathVariable Long orderId) {
         return settlementService.findSettlement(orderId)
                 .map(ResponseEntity::ok)
-                .orElseGet(() -> ResponseEntity.notFound().build());
+                .orElseThrow(() -> noSettlement(orderId));
+    }
+
+    private static ResourceNotFoundException noSettlement(Long orderId) {
+        return new ResourceNotFoundException("No settlement for order " + orderId);
     }
 }
