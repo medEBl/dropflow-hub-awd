@@ -5,6 +5,7 @@ import com.esprit.microservice.order.dto.CallRequest;
 import com.esprit.microservice.order.dto.OrderRequest;
 import com.esprit.microservice.order.enums.CallOutcome;
 import com.esprit.microservice.order.enums.OrderStatus;
+import com.esprit.microservice.order.exception.ResourceNotFoundException;
 import com.esprit.microservice.order.service.OrderService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -37,6 +38,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -81,7 +83,9 @@ class OrderApiSecurityTest {
     @DisplayName("Sans token, ou avec un mauvais token : 401 au format d'erreur de M3")
     void noTokenIs401() throws Exception {
         mvc.perform(get("/api/orders")).andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.status").value(401)).andExpect(jsonPath("$.message").isNotEmpty());
+                .andExpect(jsonPath("$.status").value(401)).andExpect(jsonPath("$.detail").isNotEmpty())
+                .andExpect(jsonPath("$.instance").value("/api/orders"))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
         send("inconnu", "GET", "/api/orders", "").andExpect(status().isUnauthorized());
         verifyNoInteractions(orderService);
     }
@@ -180,5 +184,31 @@ class OrderApiSecurityTest {
         send("agent1", "POST", "/api/orders", "{\"merchantId\":\"\",\"items\":[]}").andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400));
         verifyNoInteractions(orderService);
+    }
+
+    @Test
+    @DisplayName("Erreur metier : Problem Details (title, status, detail, instance)")
+    void businessErrorsAreProblemDetails() throws Exception {
+        when(orderService.getById(any(), any())).thenThrow(new ResourceNotFoundException("Commande introuvable : 9"));
+
+        send("agent1", "GET", "/api/orders/9", "").andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.title").value("Not Found"))
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.detail").value("Commande introuvable : 9"))
+                .andExpect(jsonPath("$.instance").value("/api/orders/9"));
+    }
+
+    @Test
+    @DisplayName("Modification : MERCHANT (limite a son merchant_id), AGENT et ADMIN seulement")
+    void rolesForUpdate() throws Exception {
+        for (String username : List.of("merchant1", "agent1", "admin1")) {
+            send(username, "PUT", "/api/orders/1", ORDER).andExpect(status().isOk());
+        }
+        for (String username : List.of("logistic1", "support1", "supplier1", "finance1", "service-m5")) {
+            send(username, "PUT", "/api/orders/1", ORDER).andExpect(status().isForbidden());
+        }
+        verify(orderService).update(eq(1L), any(), eq(Optional.of("mrc_007")));
+        verify(orderService, org.mockito.Mockito.times(2)).update(eq(1L), any(), eq(Optional.empty()));
     }
 }

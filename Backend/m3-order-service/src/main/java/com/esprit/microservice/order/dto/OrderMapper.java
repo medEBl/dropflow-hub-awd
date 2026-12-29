@@ -7,6 +7,7 @@ import com.esprit.microservice.order.entity.OrderItem;
 import com.esprit.microservice.order.entity.OrderStatusHistory;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 // Meme style que JobMapper de l'atelier : methodes statiques entite <-> DTO
 public class OrderMapper {
@@ -33,12 +34,17 @@ public class OrderMapper {
 
         BigDecimal total = request.totalAmount();
         if (total == null) {
-            total = request.items().stream()
-                    .map(i -> i.sellingPrice().multiply(BigDecimal.valueOf(i.quantity())))
-                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            total = totalOf(request.items());
         }
         order.setTotalAmount(total);
         return order;
+    }
+
+    // Somme des lignes : prix de vente x quantite
+    public static BigDecimal totalOf(List<OrderItemRequest> items) {
+        return items.stream()
+                .map(i -> i.sellingPrice().multiply(BigDecimal.valueOf(i.quantity())))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     public static OrderResponse toResponse(Order order) {

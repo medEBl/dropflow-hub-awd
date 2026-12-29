@@ -20,6 +20,7 @@ import com.esprit.microservice.order.dto.HistoryResponse;
 import com.esprit.microservice.order.dto.OrderMapper;
 import com.esprit.microservice.order.dto.OrderRequest;
 import com.esprit.microservice.order.dto.OrderResponse;
+import com.esprit.microservice.order.dto.UpdateOrderRequest;
 import com.esprit.microservice.order.entity.ConfirmationAttempt;
 import com.esprit.microservice.order.entity.Customer;
 import com.esprit.microservice.order.entity.Order;
@@ -99,6 +100,27 @@ public class OrderService {
         order.addHistory(new OrderStatusHistory(null, OrderStatus.PENDING_CALL, "SYSTEM"));
 
         return OrderMapper.toResponse(orderRepository.save(order));
+    }
+
+    // PUT /api/orders/{id} : corriger le client ou les articles, seulement AVANT la confirmation
+    // (apres, le stock est deduit chez M1 et le colis se prepare chez M4 -> 409).
+    // Ligne verrouillee : une confirmation au meme moment attend la fin de la modification, et inversement.
+    @Transactional
+    public OrderResponse update(Long id, UpdateOrderRequest request, Optional<String> merchantScope) {
+        Order order = findOrderForUpdate(id);
+        requireVisible(order, merchantScope);
+        requireCallable(order);
+
+        Customer customer = order.getCustomer();
+        customer.setFullName(request.customer().fullName());
+        customer.setPhone(request.customer().phone());
+        customer.setAddress(request.customer().address());
+        customer.setCity(request.customer().city());
+
+        order.getItems().clear();                       // orphanRemoval : les anciennes lignes sont supprimees
+        request.items().forEach(item -> order.addItem(OrderMapper.toEntity(item)));
+        order.setTotalAmount(OrderMapper.totalOf(request.items()));   // toujours recalcule, jamais recu
+        return OrderMapper.toResponse(orderRepository.saveAndFlush(order));   // flush : les nouvelles lignes ont leur id
     }
 
     // Appele par le consommateur RabbitMQ : cree la commande a partir d'un import de M2 (deja valide).
@@ -316,9 +338,16 @@ public class OrderService {
 
     // La commande d'un autre marchand repond 404, comme si elle n'existait pas (merchantScope vide = personnel)
     private Order findVisibleOrder(Long id, Optional<String> merchantScope) {
-        return orderRepository.findById(id)
-                .filter(order -> merchantScope.map(own -> own.equals(order.getMerchantId())).orElse(true))
+        Order order = orderRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Commande introuvable : " + id));
+        requireVisible(order, merchantScope);
+        return order;
+    }
+
+    private void requireVisible(Order order, Optional<String> merchantScope) {
+        if (merchantScope.isPresent() && !merchantScope.get().equals(order.getMerchantId())) {
+            throw new ResourceNotFoundException("Commande introuvable : " + order.getId());
+        }
     }
 
     // Meme recherche, mais la ligne est verrouillee jusqu'au commit (voir OrderRepository.findByIdForUpdate)

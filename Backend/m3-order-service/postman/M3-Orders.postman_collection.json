@@ -115,6 +115,19 @@
       "request": { "method": "GET", "url": "{{baseUrl}}/api/orders/{{orderId}}" }
     },
     {
+      "name": "5b. Modifier la commande avant la confirmation (200)",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status 200', () => pm.response.to.have.status(200));",
+        "pm.test('Total recalcule', () => pm.expect(pm.response.json().totalAmount).to.eql(193.5));"
+      ] } }],
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/orders/{{orderId}}",
+        "body": { "mode": "raw", "raw": "{\n  \"customer\": { \"fullName\": \"Sami B.\", \"phone\": \"+21655112233\", \"address\": \"3 rue de Carthage\", \"city\": \"Tunis\" },\n  \"items\": [ { \"productId\": \"prd_901\", \"variantSku\": \"DW-TSHIRT-NOIR-M\", \"quantity\": 3, \"supplierPrice\": 65.00, \"sellingPrice\": 64.50 } ]\n}" }
+      }
+    },
+    {
       "name": "6. Tracer un appel sans reponse (201)",
       "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
         "pm.test('Status 201', () => pm.response.to.have.status(201));"

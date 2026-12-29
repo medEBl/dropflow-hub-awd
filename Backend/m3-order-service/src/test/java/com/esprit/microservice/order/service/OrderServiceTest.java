@@ -1,5 +1,6 @@
 package com.esprit.microservice.order.service;
 
+import com.esprit.microservice.order.dto.UpdateOrderRequest;
 import com.esprit.microservice.order.client.DeductRequest;
 import com.esprit.microservice.order.client.DeductResponse;
 import com.esprit.microservice.order.client.ProductClient;
@@ -84,6 +85,7 @@ class OrderServiceTest {
         when(orderRepository.findById(ID)).thenReturn(Optional.of(order));
         when(orderRepository.findByIdForUpdate(ID)).thenReturn(Optional.of(order));
         when(orderRepository.save(any())).thenAnswer(call -> call.getArgument(0));
+        when(orderRepository.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
         when(customerRepository.save(any())).thenAnswer(call -> call.getArgument(0));
         // Compte les vrais appels ajoutes a la commande, comme le ferait la requete SQL
         when(attemptRepository.countByOrderIdAndOutcome(anyLong(), any())).thenAnswer(call ->
@@ -143,6 +145,45 @@ class OrderServiceTest {
         call(CallOutcome.ANSWERED);
 
         assertThat(service.cancel(ID, new CancelRequest("agent1", "refus")).status()).isEqualTo(OrderStatus.CANCELLED);
+    }
+
+    // ---------- modification avant la confirmation ----------
+
+    private static final UpdateOrderRequest UPDATE = new UpdateOrderRequest(
+            new CustomerRequest("Amira", "+21620111222", "7 avenue de Carthage", "Tunis"),
+            List.of(new OrderItemRequest("prd_1", "HOOD-BLK-M", 3, new BigDecimal("34.50"), new BigDecimal("59.00")),
+                    new OrderItemRequest("prd_2", "MUG-BLK", 1, new BigDecimal("8.00"), new BigDecimal("20.00"))));
+
+    @Test
+    @DisplayName("Modification : client et articles remplaces, total recalcule, statut inchange, M1 pas appele")
+    void updateReplacesCustomerAndItems() {
+        order.setStatus(OrderStatus.TO_CALL_BACK);
+
+        service.update(ID, UPDATE, Optional.of("mrc_007"));
+
+        assertThat(order.getCustomer().getAddress()).isEqualTo("7 avenue de Carthage");
+        assertThat(order.getItems()).extracting(OrderItem::getVariantSku).containsExactly("HOOD-BLK-M", "MUG-BLK");
+        assertThat(order.getTotalAmount()).isEqualByComparingTo("197.00");
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.TO_CALL_BACK);
+        verifyNoInteractions(productClient, eventProducer);
+    }
+
+    @Test
+    @DisplayName("Modification refusee (409) apres la confirmation, l'annulation ou la cloture")
+    void updateIsRefusedOnceTheOrderIsHandled() {
+        for (OrderStatus done : List.of(OrderStatus.CONFIRMED, OrderStatus.CANCELLED, OrderStatus.CLOSED)) {
+            order.setStatus(done);
+            assertThatThrownBy(() -> service.update(ID, UPDATE, Optional.empty())).isInstanceOf(ConflictException.class);
+        }
+        assertThat(order.getItems()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("Un marchand ne peut pas modifier la commande d'un autre : 404")
+    void updateOfAnotherMerchantIsNotFound() {
+        assertThatThrownBy(() -> service.update(ID, UPDATE, Optional.of("mrc_008")))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThat(order.getItems()).hasSize(1);
     }
 
     // ---------- confirmation et stock (M1) ----------

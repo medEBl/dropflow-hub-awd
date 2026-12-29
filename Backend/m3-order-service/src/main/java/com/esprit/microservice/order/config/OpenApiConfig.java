@@ -1,13 +1,14 @@
 package com.esprit.microservice.order.config;
 
-import com.esprit.microservice.order.exception.ErrorResponse;
-import io.swagger.v3.core.converter.ModelConverters;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.media.Content;
+import io.swagger.v3.oas.models.media.IntegerSchema;
 import io.swagger.v3.oas.models.media.MediaType;
+import io.swagger.v3.oas.models.media.ObjectSchema;
 import io.swagger.v3.oas.models.media.Schema;
+import io.swagger.v3.oas.models.media.StringSchema;
 import io.swagger.v3.oas.models.responses.ApiResponse;
 import io.swagger.v3.oas.models.security.OAuthFlow;
 import io.swagger.v3.oas.models.security.OAuthFlows;
@@ -47,14 +48,19 @@ public class OpenApiConfig {
                 .addSecurityItem(new SecurityRequirement().addList("bearer"));
     }
 
-    // Toutes les operations peuvent repondre 401 ou 403, et toutes les erreurs ont le meme corps (ErrorResponse) :
+    // Toutes les operations peuvent repondre 401 ou 403, et toutes les erreurs ont le meme corps (Problem Details, RFC 9457) :
     // on l'ajoute ici une seule fois au lieu de le repeter sur chaque methode du controleur
     @Bean
     public OpenApiCustomizer errorResponses() {
         return api -> {
-            ModelConverters.getInstance().read(ErrorResponse.class).forEach(api.getComponents()::addSchemas);
-            Content errorBody = new Content().addMediaType("application/json",
-                    new MediaType().schema(new Schema<>().$ref("#/components/schemas/ErrorResponse")));
+            api.getComponents().addSchemas("ProblemDetail", new ObjectSchema()
+                    .addProperty("type", new StringSchema().example("about:blank"))
+                    .addProperty("title", new StringSchema().example("Not Found"))
+                    .addProperty("status", new IntegerSchema().example(404))
+                    .addProperty("detail", new StringSchema().example("Commande introuvable : 99999"))
+                    .addProperty("instance", new StringSchema().example("/api/orders/99999")));
+            Content errorBody = new Content().addMediaType("application/problem+json",
+                    new MediaType().schema(new Schema<>().$ref("#/components/schemas/ProblemDetail")));
             api.getPaths().values().forEach(path -> path.readOperations().forEach(operation -> {
                 operation.getResponses()
                         .addApiResponse("401", new ApiResponse().description("Jeton absent, invalide ou expire"))
