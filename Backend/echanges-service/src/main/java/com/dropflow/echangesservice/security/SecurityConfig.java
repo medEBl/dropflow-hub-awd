@@ -27,7 +27,7 @@ import static com.dropflow.echangesservice.security.Roles.SUPPORT;
 public class SecurityConfig {
 
     private static final String[] PUBLIC = {
-            "/actuator/health/**", "/actuator/info", "/actuator/metrics/**", "/error",
+            "/actuator/health/**", "/actuator/info", "/actuator/prometheus", "/actuator/metrics/**", "/error",
             "/api/exchanges/v3/api-docs/**", "/api/exchanges/swagger-ui/**", "/api/exchanges/swagger-ui.html",
             // Stubs of M3/M1, only present with the "mock" profile; M6 calls them itself, without a token.
             "/mock/**"

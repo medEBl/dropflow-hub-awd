@@ -31,6 +31,12 @@ npm run dev                         # http://localhost:3000
 First run: copy `Frontend/.env.example` to `Frontend/.env.local`. Test accounts (password = username): `admin1`, `merchant1`,
 `merchant2`, `supplier1`, `agent1`, `logistic1`, `finance1`, `support1`.
 
+Monitoring of every service (Grafana http://localhost:3001, guide: [Backend/monitoring](Backend/monitoring/README.md)):
+
+```
+docker compose --profile monitoring up -d
+```
+
 Every call goes through the Gateway (http://localhost:8080) with a Keycloak token.
 
 API documentation of the 7 microservices on one page: http://localhost:8080/swagger-ui.html (choose the service at the top right,

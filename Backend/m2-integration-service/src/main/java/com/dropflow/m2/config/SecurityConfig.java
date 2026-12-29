@@ -29,7 +29,7 @@ import org.springframework.security.web.SecurityFilterChain;
 public class SecurityConfig {
 
     private static final String[] PUBLIC = {
-            "/actuator/health/**", "/actuator/info", "/error",
+            "/actuator/health/**", "/actuator/info", "/actuator/prometheus", "/error",
             "/api/integrations/v3/api-docs/**", "/api/integrations/swagger-ui/**", "/api/integrations/swagger-ui.html"
     };
 

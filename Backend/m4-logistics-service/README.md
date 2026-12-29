@@ -378,7 +378,7 @@ Chaque requête porte un token du realm `dropflow` (`Authorization: Bearer …`)
 |---|---|
 | `GET /parcels`, `GET /parcels/{id}` | `LOGISTICS`, `ADMIN`, `AGENT`, `SUPPORT`, `FINANCE_AGENT`, `SERVICE`, `MERCHANT` (ses colis seulement, sinon 404) |
 | `GET /pickups`, `PUT /pickups/{id}/collect`, `POST /parcels/{id}/pack`, `GET /parcels/{id}/label`, `/recipient`, `/carriers/**`, `PUT /parcels/{id}/ship`, `/deliver`, `/fail` | `LOGISTICS`, `ADMIN` |
-| `/actuator/health`, `/actuator/info`, Swagger | sans token |
+| `/actuator/health`, `/actuator/info`, `/actuator/prometheus`, Swagger | sans token |
 
 - Pas de token, token expiré ou invalide : **401**. Token valide mais mauvais rôle : **403** (RFC 7807).
 - L'agent enregistré est celui du token (`preferred_username`) ; `logisticsAgentId` du corps est ignoré.

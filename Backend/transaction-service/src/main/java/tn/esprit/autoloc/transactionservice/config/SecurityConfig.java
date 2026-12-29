@@ -25,7 +25,7 @@ public class SecurityConfig {
 
     private static final String[] PUBLIC_ENDPOINTS = {
             "/actuator/health/**",
-            "/actuator/info",
+            "/actuator/info", "/actuator/prometheus",
             "/error",
             "/api/transactions/v3/api-docs/**",
             "/api/transactions/swagger-ui/**",

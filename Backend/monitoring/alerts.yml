@@ -1,0 +1,50 @@
+# Alertes, visibles sur http://localhost:9090/alerts et en haut du tableau de bord « Vue d'ensemble ».
+groups:
+  - name: dropflow
+    rules:
+      - alert: ServiceArrete
+        expr: up == 0
+        for: 30s
+        labels: { severity: critique }
+        annotations:
+          summary: "{{ $labels.service }} ne répond plus"
+
+      - alert: TropDErreurs
+        # Plus de 5 % de réponses 5xx, et au moins quelques-unes : une seule erreur isolée n'alerte pas
+        expr: |
+          sum by (service) (rate(http_server_requests_seconds_count{status=~"5.."}[2m]))
+            / sum by (service) (rate(http_server_requests_seconds_count{uri!~"/actuator.*"}[2m])) > 0.05
+          and sum by (service) (increase(http_server_requests_seconds_count{status=~"5.."}[2m])) > 3
+        for: 30s
+        labels: { severity: critique }
+        annotations:
+          summary: "{{ $labels.service }} : {{ $value | humanizePercentage }} des requêtes échouent"
+
+      - alert: ReponsesLentes
+        expr: |
+          histogram_quantile(0.95, sum by (service, le) (rate(http_server_requests_seconds_bucket{job="microservices", uri!~"/actuator.*|.*/stream"}[5m]))) > 2
+        for: 2m
+        labels: { severity: attention }
+        annotations:
+          summary: "{{ $labels.service }} répond lentement (plus de 2 s)"
+
+      - alert: DisjoncteurOuvert
+        expr: resilience4j_circuitbreaker_state{state="open"} == 1
+        labels: { severity: attention }
+        annotations:
+          summary: "{{ $labels.service }} n'appelle plus « {{ $labels.name }} », qui ne répond pas"
+
+      - alert: MessagesEnEchec
+        expr: sum by (queue) (rabbitmq_detailed_queue_messages_ready{queue=~".*dlq"}) > 0
+        labels: { severity: attention }
+        annotations:
+          summary: "{{ $value }} message(s) non traité(s) dans la file {{ $labels.queue }}"
+
+      - alert: MemoirePresquePleine
+        expr: |
+          sum by (service) (jvm_memory_used_bytes{area="heap"})
+            / sum by (service) (jvm_memory_max_bytes{area="heap"} > 0) > 0.9
+        for: 5m
+        labels: { severity: attention }
+        annotations:
+          summary: "{{ $labels.service }} utilise plus de 90 % de sa mémoire"

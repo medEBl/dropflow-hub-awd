@@ -25,7 +25,7 @@ import static com.dropflow.support.security.Roles.SUPPORT;
 public class SecurityConfig {
 
     private static final String[] PUBLIC = {
-            "/actuator/health/**", "/actuator/info", "/actuator/metrics/**", "/error",
+            "/actuator/health/**", "/actuator/info", "/actuator/prometheus", "/actuator/metrics/**", "/error",
             "/api/support/v3/api-docs/**", "/api/support/swagger-ui/**", "/api/support/swagger-ui.html"
     };
     private static final String TICKETS = "/api/support/tickets";

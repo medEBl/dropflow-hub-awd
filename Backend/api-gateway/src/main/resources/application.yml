@@ -15,6 +15,14 @@ spring:
               # Microservices seulement : le Config Server (mots de passe) ne doit pas être joignable par la Gateway
               include-expression: "serviceId matches '(?i).*-service'"
           routes:
+            # Santé et chiffres techniques des services : pour l'équipe, jamais ouverts à travers la Gateway
+            - id: pages-techniques
+              uri: no://op
+              order: -1
+              predicates:
+                - Path=/*/actuator/**
+              filters:
+                - SetStatus=404
             - id: m1-produits
               uri: lb://produits-service
               predicates:
@@ -71,4 +79,4 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info   # pas « gateway » : il permettrait de changer les routes sans se connecter
+        include: health,info,prometheus   # pas « gateway » : il permettrait de changer les routes sans se connecter
