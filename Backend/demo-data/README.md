@@ -7,7 +7,7 @@ applies and no database is touched directly.
 From the repository root (Docker and Node 18+ required, nothing to install):
 
 ```
-docker compose --profile all up -d --build
+docker compose up -d --build
 node Backend/demo-data/seed.mjs
 ```
 
@@ -18,5 +18,5 @@ At the end it prints the product reference to type during the demo: M1 generates
 
 Product photos come from the Internet (`cdn.dummyjson.com`): without a connection, only the photos are missing.
 
-To start again from empty databases (**deletes all local DropFlow data**): `docker compose --profile all down -v`, then the
+To start again from empty databases (**deletes all local DropFlow data**): `docker compose down -v`, then the
 two commands above.

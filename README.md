@@ -6,19 +6,36 @@ Mini-project AWD, ESPRIT, 2026-2027.
 ## Team
 | Member | Microservice |
 |---|---|
-| Eya Frikha | TBD |
-| Yasser Chebbi | M1 — Product & Stock (MongoDB, RabbitMQ) |
-| Youssef Jaouani | M2 — Integration Service (PostgreSQL) |
-| Mouhamed Ben Lakhel | M6 — Support & Exchange (MySQL) |
-| Houssaine Bouaziz | M4 - orders |
-| Aziz Arfaoui | TBD |
+| Yasser Chebbi | M1 — Product & Stock (MongoDB) |
+| Youssef Jaouani | M2 — Shop Integration (PostgreSQL) |
+| Houssaine Bouaziz | M3 — Orders & Call Center (MySQL) |
+| Eya Frikha | M4 — Logistics (PostgreSQL) |
+| Aziz Arfaoui | M5 — Transactions (PostgreSQL) |
+| Mouhamed Ben Lakhel | M6 — Exchanges (MySQL), M7 — Support & Logs (MongoDB) |
 
 ## Stack
-Java 17 · Spring Boot 3.5.x · Spring Cloud 2025.0.x · Eureka · Spring Cloud Gateway · Config Server · Keycloak · RabbitMQ · MySQL / PostgreSQL / MongoDB · React · Docker Compose
+Java 17 (M1: 21) · Spring Boot 3.4 to 4.2 · Spring Cloud (Eureka, Gateway, Config Server, OpenFeign) · Keycloak · RabbitMQ ·
+MySQL / PostgreSQL / MongoDB · Next.js (React) · Docker Compose
+
+## Run
+Needs Docker and Node 18+.
+
+```
+docker compose up -d --build        # databases, RabbitMQ, Keycloak, Eureka, Config Server, Gateway, 7 microservices
+node Backend/demo-data/seed.mjs     # optional, once: example products, orders and parcels
+cd Frontend
+npm install
+npm run dev                         # http://localhost:3000
+```
+
+First run: copy `Frontend/.env.example` to `Frontend/.env.local`. Test accounts (password = username): `admin1`, `merchant1`,
+`merchant2`, `supplier1`, `agent1`, `logistic1`, `finance1`, `support1`.
+
+Every call goes through the Gateway (http://localhost:8080) with a Keycloak token.
 
 ## Repository structure
 - `Backend/` — one project per microservice + infrastructure
-- `Frontend/` — React app
+- `Frontend/` — Next.js app
 - `Documentation/Presentation` — slides
 - `Documentation/Diagrams` — architecture / UML
 - `Documentation/contracts` — API & event contracts per service

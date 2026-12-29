@@ -65,7 +65,7 @@ services:
       EUREKA_ENABLED: "${EUREKA_ENABLED:-false}"   # Eureka desactive par defaut ; EUREKA_ENABLED=true pour l'activer
       EUREKA_URL: ${EUREKA_URL:-http://host.docker.internal:8761/eureka}   # host.docker.internal = le PC (hors du conteneur)
       EUREKA_INSTANCE_IPADDRESS: ${EUREKA_INSTANCE_IP:-127.0.0.1}   # adresse annoncee a Eureka : joignable par la Gateway (port 8083 publie sur le PC)
-      # Keycloak de l'equipe (docker compose --profile infra up -d keycloak, a la racine) ; SECURITY_ENABLED=false pour s'en passer
+      # Keycloak de l'equipe (docker compose up -d keycloak, a la racine) ; SECURITY_ENABLED=false pour s'en passer
       SECURITY_ENABLED: "${SECURITY_ENABLED:-true}"
       KEYCLOAK_ISSUER: ${KEYCLOAK_ISSUER:-http://localhost:8180/realms/dropflow}   # emetteur ecrit dans les tokens
       KEYCLOAK_JWKS: ${KEYCLOAK_JWKS:-http://host.docker.internal:8180/realms/dropflow/protocol/openid-connect/certs}   # cles publiques, lues depuis le conteneur

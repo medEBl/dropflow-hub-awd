@@ -103,7 +103,7 @@ Prérequis : Docker (RabbitMQ), JDK 17, Maven.
 
 ```bash
 cp .env.example .env
-docker compose --profile infra up -d rabbitmq m2-db           # RabbitMQ (console http://localhost:15672, dropflow/dropflow) + PostgreSQL de M2
+docker compose up -d rabbitmq m2-db           # RabbitMQ (console http://localhost:15672, dropflow/dropflow) + PostgreSQL de M2
 cd Backend
 for m in config-server eureka-server api-gateway m2-integration-service; do (cd $m && mvn -q -DskipTests package); done
 m2-integration-service/demo/start-local.sh    # config, Eureka, simulateur M1, M2 (profil local), Gateway

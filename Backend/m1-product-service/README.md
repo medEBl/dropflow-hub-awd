@@ -28,7 +28,7 @@ du [README racine](../../README.md#8-m1--product--stock-service). Ce fichier ne 
 ```powershell
 # 1. depuis la racine du dépôt : infrastructure nécessaire à M1
 Copy-Item .env.example .env
-docker compose --profile infra up -d m1-db rabbitmq keycloak
+docker compose up -d m1-db rabbitmq keycloak
 
 # 2. Config Server puis Eureka (profil spring de compose, ou depuis l'IDE), puis M1
 mvn -f Backend/m1-product-service/pom.xml spring-boot:run

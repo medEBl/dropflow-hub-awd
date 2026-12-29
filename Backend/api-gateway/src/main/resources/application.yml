@@ -12,6 +12,8 @@ spring:
             locator:
               enabled: true
               lower-case-service-id: true
+              # Microservices seulement : le Config Server (mots de passe) ne doit pas être joignable par la Gateway
+              include-expression: "serviceId matches '(?i).*-service'"
           routes:
             - id: m1-produits
               uri: lb://produits-service
@@ -46,6 +48,7 @@ eureka:
   client:
     service-url:
       defaultZone: http://localhost:8761/eureka
+    registry-fetch-interval-seconds: 5   # un service qui vient de démarrer est joignable plus vite (30 s par défaut)
   instance:
     prefer-ip-address: true
 
@@ -53,7 +56,4 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,gateway
-  endpoint:
-    gateway:
-      access: unrestricted
+        include: health,info   # pas « gateway » : il permettrait de changer les routes sans se connecter

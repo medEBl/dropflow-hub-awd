@@ -11,7 +11,7 @@ Il faut Docker Desktop et Node.js 20 ou plus.
 
 ```bash
 # à la racine du dépôt : bases, RabbitMQ, Keycloak et les services
-docker compose --profile all up -d
+docker compose up -d
 cd Frontend
 cp .env.example .env.local     # la première fois seulement
 npm install
@@ -19,7 +19,7 @@ npm run dev                    # http://localhost:3000
 ```
 
 Après une modification de `Backend/keycloak/` (réglages ou page de connexion), recréer Keycloak :
-`docker compose --profile all up -d --force-recreate keycloak`. Il n'a pas de volume : les comptes créés sur le site sont
+`docker compose up -d --force-recreate keycloak`. Il n'a pas de volume : les comptes créés sur le site sont
 alors effacés, seuls ceux de `dropflow-realm.json` reviennent.
 
 | Commande | Rôle |
@@ -175,7 +175,7 @@ Démonstration locale (Keycloak de l'équipe, M6 lancé sur 8086) :
 
 ```bash
 # à la racine du dépôt : RabbitMQ + Keycloak (client dropflow-web, utilisateurs admin1, agent1, logistic1, merchant1…)
-docker compose --profile infra up -d
+docker compose up -d rabbitmq keycloak m1-db m2-db m3-db m4-db m5-db m6-db m7-db
 cd Frontend
 npm install
 npm run dev          # .env.local : variables de .env.example + M6_API_URL=http://localhost:8086
@@ -228,7 +228,7 @@ Démonstration locale (Keycloak de l'équipe, M1 lancé sur 8081) :
 
 ```bash
 # à la racine du dépôt : RabbitMQ + Keycloak + MongoDB de M1
-docker compose --profile infra up -d
+docker compose up -d rabbitmq keycloak m1-db m2-db m3-db m4-db m5-db m6-db m7-db
 # M1 : voir Backend/m1-product-service/README.md (KEYCLOAK_ISSUER=http://localhost:8180/realms/dropflow)
 cd Frontend
 npm install

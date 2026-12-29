@@ -40,7 +40,7 @@ wait_http() {  # nom, url
 
 if ! nc -z localhost 5672 2>/dev/null; then
   echo "→ RabbitMQ (docker compose)"
-  docker compose -f "$ROOT/docker-compose.yml" --profile infra up -d rabbitmq
+  docker compose -f "$ROOT/docker-compose.yml" up -d rabbitmq
   printf '   attente de RabbitMQ'
   for _ in $(seq 1 60); do nc -z localhost 5672 2>/dev/null && break; printf '.'; sleep 2; done
   echo " ✓"

@@ -39,7 +39,7 @@ Spring Boot never changes the schema (`ddl-auto=validate`). Scripts are in `src/
   its header explains how to rename them to the team's ids.
 
 ```powershell
-Get-Content .\Backend\transaction-service\src\main\resources\db\manual\V2__use_team_text_ids_and_add_ledger.sql | docker compose --profile infra exec -T m5-db psql -v ON_ERROR_STOP=1 -U dropflow -d dropflow_transactions
+Get-Content .\Backend\transaction-service\src\main\resources\db\manual\V2__use_team_text_ids_and_add_ledger.sql | docker compose exec -T m5-db psql -v ON_ERROR_STOP=1 -U dropflow -d dropflow_transactions
 ```
 
 ## Security
@@ -86,8 +86,8 @@ $env:RABBITMQ_VIRTUAL_HOST = "/"
 Docker infrastructure and all services:
 
 ```powershell
-docker compose --profile infra up -d
-docker compose --profile all up -d --build transaction-service
+docker compose up -d rabbitmq keycloak m1-db m2-db m3-db m4-db m5-db m6-db m7-db
+docker compose up -d --build transaction-service
 ```
 
 The database alone is exposed on host port `5438`; M5 listens on `8085`.
