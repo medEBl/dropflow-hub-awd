@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>M1 - Documentation de l'API</title>
+  <link rel="stylesheet" href="swagger-ui/swagger-ui.css">
+</head>
+<body>
+  <div id="swagger-ui"></div>
+  <!-- Adresses relatives : la page fonctionne en direct et derrière la Gateway (/produits-service/docs.html). -->
+  <script src="swagger-ui/swagger-ui-bundle.js"></script>
+  <script>
+    SwaggerUIBundle({ url: "v3/api-docs", dom_id: "#swagger-ui", persistAuthorization: true });
+  </script>
+</body>
+</html>

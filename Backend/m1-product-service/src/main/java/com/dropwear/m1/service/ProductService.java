@@ -26,6 +26,7 @@ import org.springframework.stereotype.Service;
 import com.dropwear.m1.config.M1Properties;
 import com.dropwear.m1.domain.MovementType;
 import com.dropwear.m1.domain.Product;
+import com.dropwear.m1.domain.StockDeduction;
 import com.dropwear.m1.domain.ProductStatus;
 import com.dropwear.m1.domain.ProductVariant;
 import com.dropwear.m1.exception.BadRequestException;
@@ -337,6 +338,28 @@ public class ProductService {
             lowStockService.evaluate(updated, sku);
         }
         return updated;
+    }
+
+    /**
+     * Suppression définitive, réservée aux produits que rien n'utilise : pas en vente, aucun stock réservé et aucune
+     * commande (M3 doit pouvoir rendre le stock, M5 relit le produit). Sinon on l'archive. Le journal est conservé.
+     */
+    public void delete(Actor actor, String productId) {
+        Product product = loadManaged(actor, productId);
+        if (product.getStatus() == ProductStatus.ACTIVE) {
+            throw new ConflictException("PRODUCT_STILL_ACTIVE", "Retirez le produit de la vente avant de le supprimer");
+        }
+        if (mongo.exists(new Query(Criteria.where("productId").is(productId)), StockDeduction.class)) {
+            throw new ConflictException("PRODUCT_HAS_ORDERS", "Ce produit figure dans des commandes : archivez-le");
+        }
+        // Condition reprise dans la suppression elle-même : une remise en vente ou une réservation concurrente l'annule.
+        Query removable = new Query(Criteria.where("_id").is(productId)
+                .and("status").ne(ProductStatus.ACTIVE)
+                .and("variants").not().elemMatch(Criteria.where("reservedStock").gt(0)));
+        if (mongo.remove(removable, Product.class).getDeletedCount() == 0) {
+            throw new ConflictException("PRODUCT_HAS_RESERVATIONS", "Des unités sont réservées sur ce produit");
+        }
+        log.info("event=product_deleted productId={} supplierId={}", productId, product.getSupplierId());
     }
 
     /** Charge un produit que l'appelant a le droit de gérer (propriétaire, ADMIN ou service). */

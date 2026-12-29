@@ -21,6 +21,7 @@ import io.swagger.v3.oas.models.media.StringSchema;
 import io.swagger.v3.oas.models.responses.ApiResponse;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
+import io.swagger.v3.oas.models.servers.Server;
 import io.swagger.v3.oas.models.tags.Tag;
 import org.springdoc.core.customizers.OperationCustomizer;
 import org.springframework.context.annotation.Bean;
@@ -47,6 +48,8 @@ public class OpenApiConfig {
     @Bean
     OpenAPI m1OpenApi() {
         return new OpenAPI()
+                // Adresse relative : « Try it out » appelle l'origine de la page, en direct comme via la Gateway.
+                .servers(List.of(new Server().url("/")))
                 .info(new Info()
                         .title("DropFlow Hub — M1 Product & Stock Service")
                         .version("0.1.0")
