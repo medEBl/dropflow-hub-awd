@@ -610,3 +610,92 @@ textarea.df-input { height: auto; padding: 0.85rem 1rem; line-height: 1.55; resi
   .df-path { grid-template-columns: minmax(0, 1fr); gap: 1.75rem; }
   .df-path li::before { display: none; }
 }
+
+/* ───────── Accueil : le film au scroll (components/welcome/film) ───────── */
+.df-film { position: relative; height: calc((var(--screens) + 1) * 100svh); margin-top: -4.75rem; }
+.df-film__anchor { position: absolute; top: calc(1.45 * 100svh); }
+.df-film__stage { position: sticky; top: 0; height: 100svh; overflow: clip; }
+.df-film__canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.df-film__still, .df-film__note { display: none; }
+.df-film__scene { position: absolute; inset: 0; width: 100%; max-width: 88rem; margin-inline: auto; pointer-events: none; }
+.df-film__hero { position: absolute; left: 2.5rem; top: 50%; width: min(48%, 42rem); display: flex; flex-direction: column; gap: 1.5rem; translate: 0 -46%; pointer-events: auto; }
+.df-film__h1, .df-film__title, .df-sides__title, .df-last__title { margin: 0; font-family: var(--font-display), sans-serif; font-weight: 700; letter-spacing: -0.05em; line-height: 0.92; }
+.df-film__h1 { font-size: clamp(2.9rem, min(6.9vw, 12.5vh), 6.6rem); }
+.df-film__h1 span { display: block; color: var(--df-accent-text); }
+.df-film__text { position: absolute; display: flex; flex-direction: column; gap: 1.1rem; opacity: 0; will-change: transform, opacity; }
+.df-film__title { font-size: clamp(2.7rem, min(6.6vw, 12vh), 6.4rem); }
+.df-film__lead { max-width: 27rem; margin: 0; text-wrap: balance; font-size: clamp(1.0625rem, 1.5vw, 1.3rem); line-height: 1.45; color: var(--df-muted); }
+.df-film__text.is--produit { right: 2.5rem; top: 19%; width: 36%; }
+.df-film__text.is--prix { left: 2.5rem; bottom: 30%; width: 38%; }
+.df-film__text.is--appel, .df-film__text.is--oui { inset-inline: 1.25rem; top: 15%; align-items: center; text-align: center; }
+.df-film__text.is--oui { top: 14.5%; }
+.df-film__text.is--oui .df-film__title { font-size: clamp(5rem, min(13vw, 23vh), 12rem); line-height: 0.85; color: var(--df-aqua); }
+.df-film__text.is--route { left: 2.5rem; top: 16%; width: 60%; }
+.df-film__text.is--paiement { right: 2.5rem; top: 13.5%; width: 44%; }
+.df-film__tag, .df-film__pay { position: absolute; top: 0; left: 0; opacity: 0; white-space: nowrap; font-weight: 800; letter-spacing: -0.02em; pointer-events: none; }
+.df-film__tag { padding: 0.4rem 0.9rem 0.4rem 0.75rem; border-radius: 0.6rem; background: #fff; color: #111830; font-size: clamp(1rem, 1.6vw, 1.4rem); box-shadow: 0 0.6rem 1.4rem -0.6rem rgba(0, 0, 0, 0.5); transform-origin: 100% 100%; }
+.df-film__pay { font-size: clamp(1.5rem, 2.8vw, 2.4rem); color: var(--df-aqua); font-variant-numeric: tabular-nums; }
+.df-film__hud { position: absolute; bottom: 1.5rem; left: 50%; translate: -50% 0; display: flex; gap: 0.9rem; padding: 0.6rem 1.1rem; border-radius: 0.8rem; opacity: 0; white-space: nowrap; font-size: 0.875rem; color: var(--df-muted); background: var(--df-card); border: 1px solid var(--df-line-strong); }
+.df-film__hud b { color: var(--df-text); }
+
+.df-land.is--film > .df-wbar { background: color-mix(in srgb, var(--df-bg) 62%, transparent); }
+.df-land__login > .df-btn__icon { display: none; }
+.df-sides { display: grid; }
+.df-sides__one { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 3rem; align-items: end; padding-block: 3.5rem; border-top: 1px solid var(--df-line-strong); scroll-margin-top: 4.5rem; }
+.df-sides__one:nth-child(2) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
+.df-sides__one:nth-child(2) > div { order: 2; padding-left: 15%; }
+.df-sides__title { font-size: clamp(2.6rem, 6vw, 5rem); }
+.df-sides__one ul { margin: 0; padding: 0; list-style: none; }
+.df-sides__one li { display: flex; gap: 0.8rem; padding: 0.85rem 0; font-size: 1.0625rem; }
+.df-sides__one li + li { border-top: 1px solid var(--df-line); }
+.df-sides__one li svg { flex: none; width: 1.25rem; height: 1.25rem; margin-top: 0.15rem; color: var(--df-accent-text); }
+.df-last { display: flex; flex-direction: column; align-items: flex-start; gap: 2rem; padding-top: 6rem; padding-bottom: 0; }
+.df-last__title { max-width: 12ch; font-size: clamp(2.8rem, 8vw, 7rem); }
+.df-last__line { position: relative; align-self: stretch; height: 9rem; margin-top: -6rem; border-bottom: 3px solid var(--df-accent); pointer-events: none; }
+.df-last__line svg { position: absolute; right: 6%; bottom: -2px; height: 9rem; width: auto; }
+.df-last .df-btn { z-index: 1; }
+.df-land.is--film .df-land__foot { border-top: 0; }
+.df-foot__links { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; }
+.df-foot__links a { display: inline-flex; align-items: center; min-height: 2.75rem; font-size: 0.9375rem; color: var(--df-muted); text-decoration: none; transition: color 0.2s; }
+.df-foot__links a:hover { color: var(--df-text); text-decoration: underline; text-underline-offset: 0.25em; }
+
+@media (max-width: 759px), (max-aspect-ratio: 95/100) {
+  .df-film__hero { left: 1.25rem; right: 1.25rem; top: 5.75rem; width: auto; translate: none; gap: 1.1rem; }
+  .df-film__h1 { font-size: clamp(2.6rem, 12.4vw, 5rem); }
+  .df-film__title { font-size: clamp(2.7rem, 13vw, 5.5rem); }
+  .df-film__text.is--produit, .df-film__text.is--route, .df-film__text.is--paiement { left: 1.25rem; right: 1.25rem; top: 13%; width: auto; }
+  .df-film__text.is--prix { left: 1.25rem; right: 1.25rem; bottom: 13%; width: auto; }
+}
+@media (max-width: 759px) {
+  .df-land.is--film .df-wbar { padding-inline: 1.25rem; }
+  .df-land__login { width: 2.75rem; padding: 0; }
+  .df-land__login > span { display: none; }
+  .df-land__login > .df-btn__icon { display: block; }
+  .df-land.is--film .df-wbar .df-iconbtn { width: 2.75rem; height: 2.75rem; }
+  .df-film__hud { gap: 0; flex-direction: column; align-items: center; padding: 0.5rem 1rem; }
+  .df-sides__one, .df-sides__one:nth-child(2) { grid-template-columns: minmax(0, 1fr); gap: 1.75rem; padding-block: 2.5rem; }
+  .df-sides__one:nth-child(2) > div { order: 0; padding-left: 0; }
+  .df-last { padding-top: 4rem; }
+  .df-last__line { margin-top: 0; }
+}
+@media (max-width: 479px) {
+  .df-land.is--film .df-wbar .df-logo__word { display: none; }
+}
+/* Animations réduites, ou pas de JavaScript : les scènes se lisent l'une sous l'autre */
+@media (prefers-reduced-motion: reduce), (scripting: none) {
+  .df-film { height: auto; margin-top: 0; }
+  .df-film__anchor { position: static; }
+  .df-film__stage { position: static; height: auto; overflow: visible; padding-bottom: 2rem; }
+  .df-film__canvas, .df-film__tag, .df-film__pay, .df-film__hud { display: none; }
+  .df-film__scene { position: static; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 3rem; align-items: center; max-width: 80rem; padding: 2rem 1.5rem; }
+  .df-film__scene:nth-of-type(even) > :first-child { order: 2; }
+  .df-film__hero, .df-film__scene .df-film__text { position: static; width: auto; translate: none; opacity: 1; align-items: flex-start; text-align: left; }
+  .df-film__note { display: block; max-width: 80rem; margin: 0 auto; padding: 0 1.5rem; color: var(--df-muted); }
+}
+@media (prefers-reduced-motion: reduce) and (scripting: enabled) {
+  .df-film__still { display: block; width: 100%; aspect-ratio: 4 / 3; border-radius: 1.5rem; }
+}
+@media (prefers-reduced-motion: reduce) and (max-width: 759px), (scripting: none) and (max-width: 759px) {
+  .df-film__scene { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; padding-inline: 1.25rem; }
+  .df-film__scene:nth-of-type(even) > :first-child { order: 0; }
+}
