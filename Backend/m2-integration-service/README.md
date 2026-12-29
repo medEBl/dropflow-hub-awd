@@ -70,7 +70,7 @@ sequenceDiagram
 | GET | `/api/integrations/shops/{id}/logs`, `/api/integrations/logs` | 200 | journal |
 | GET | `/api/integrations/orders/{id}` | 200, 404 | détail + payload brut |
 
-Rôles `ADMIN`, `MERCHANT` (alias `ECOMMERCANT`), `SUPPORT`. Swagger : <http://localhost:8082/swagger-ui.html>
+Rôles `ADMIN`, `MERCHANT` (alias `ECOMMERCANT`), `SUPPORT`. Swagger : <http://localhost:8082/api/integrations/swagger-ui.html>
 
 ## Événements RabbitMQ
 

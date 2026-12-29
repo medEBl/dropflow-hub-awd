@@ -19,11 +19,14 @@ import io.swagger.v3.oas.models.media.ObjectSchema;
 import io.swagger.v3.oas.models.media.Schema;
 import io.swagger.v3.oas.models.media.StringSchema;
 import io.swagger.v3.oas.models.responses.ApiResponse;
+import io.swagger.v3.oas.models.security.OAuthFlow;
+import io.swagger.v3.oas.models.security.OAuthFlows;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import io.swagger.v3.oas.models.servers.Server;
 import io.swagger.v3.oas.models.tags.Tag;
 import org.springdoc.core.customizers.OperationCustomizer;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -46,7 +49,8 @@ public class OpenApiConfig {
     private static final Pattern ROLE = Pattern.compile("'([A-Z_]+)'");
 
     @Bean
-    OpenAPI m1OpenApi() {
+    OpenAPI m1OpenApi(
+            @Value("${dropflow.security.token-url:http://localhost:8180/realms/dropflow/protocol/openid-connect/token}") String tokenUrl) {
         return new OpenAPI()
                 // Adresse relative : « Try it out » appelle l'origine de la page, en direct comme via la Gateway.
                 .servers(List.of(new Server().url("/")))
@@ -59,18 +63,24 @@ public class OpenApiConfig {
                                 (M3), réapprovisionnement et alerte `STOCK_LOW_ALERT` publiée vers M7 via RabbitMQ.
 
                                 **Authentification** : jeton JWT Keycloak (`Authorization: Bearer …`). Cliquez sur \
-                                **Authorize** et collez le jeton d'accès. Les rôles métier sont `SUPPLIER`, `MERCHANT`, \
+                                **Authorize**, puis connectez-vous avec Keycloak (ex. `supplier1` / `supplier1`) ou collez un jeton d'accès. Les rôles métier sont `SUPPLIER`, `MERCHANT`, \
                                 `ADMIN` et `SERVICE` ; `supplierId` / `merchantId` sont toujours dérivés du jeton.
 
                                 **Erreurs** : format RFC 7807 (`application/problem+json`) avec un champ `code` stable \
                                 (`INSUFFICIENT_STOCK`, `PRODUCT_NOT_FOUND`, `FORBIDDEN`…). Un JSON illisible renvoie                                 `400 MALFORMED_REQUEST` ; une validation échouée `400 VALIDATION_ERROR` avec la liste `errors`."""))
+                // l'un OU l'autre suffit
+                .addSecurityItem(new SecurityRequirement().addList("keycloak"))
                 .addSecurityItem(new SecurityRequirement().addList(BEARER_SCHEME))
                 .components(new Components()
+                        .addSecuritySchemes("keycloak", new SecurityScheme()
+                                .type(SecurityScheme.Type.OAUTH2)
+                                .description("Connexion Keycloak (password flow), client dropflow-swagger")
+                                .flows(new OAuthFlows().password(new OAuthFlow().tokenUrl(tokenUrl))))
                         .addSecuritySchemes(BEARER_SCHEME, new SecurityScheme()
                                 .type(SecurityScheme.Type.HTTP)
                                 .scheme("bearer")
                                 .bearerFormat("JWT")
-                                .description("Jeton d'accès Keycloak (realm `dropwear`)."))
+                                .description("Jeton d'accès Keycloak (realm `dropflow`)."))
                         .addSchemas(PROBLEM_SCHEMA, problemSchema()))
                 .addTagsItem(new Tag().name("Produits").description("Catalogue : publication, consultation, mise à jour."))
                 .addTagsItem(new Tag().name("Stock et réservations")

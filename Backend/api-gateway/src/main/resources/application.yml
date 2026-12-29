@@ -52,6 +52,21 @@ eureka:
   instance:
     prefer-ip-address: true
 
+# Une seule page Swagger pour toute l'équipe : http://localhost:8080/swagger-ui.html (liste en haut à droite)
+springdoc:
+  swagger-ui:
+    persist-authorization: true
+    oauth:
+      client-id: dropflow-swagger
+    urls:
+      - { name: M1 Produits et stock, url: /produits-service/v3/api-docs }
+      - { name: M2 Boutiques, url: /api/integrations/v3/api-docs }
+      - { name: M3 Commandes, url: /api/orders/v3/api-docs }
+      - { name: M4 Logistique, url: /api/logistics/v3/api-docs }
+      - { name: M5 Transactions, url: /api/transactions/v3/api-docs }
+      - { name: M6 Echanges, url: /api/exchanges/v3/api-docs }
+      - { name: M7 Support, url: /api/support/v3/api-docs }
+
 management:
   endpoints:
     web:

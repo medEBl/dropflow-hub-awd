@@ -200,7 +200,7 @@ class ExchangeControllerTest {
 
     @Test
     void swaggerDocsAreServed() throws Exception {
-        mvc.perform(get("/v3/api-docs"))
+        mvc.perform(get("/api/exchanges/v3/api-docs"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['/api/exchanges/{id}/inspect']").exists())
                 .andExpect(jsonPath("$.paths['/api/exchanges/{id}/cancel']").exists())

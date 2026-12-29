@@ -25,7 +25,7 @@ public class SecurityConfig {
 
     private static final String[] PUBLIC = {
             "/actuator/health/**", "/actuator/info", "/actuator/metrics/**", "/error",
-            "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html"
+            "/api/support/v3/api-docs/**", "/api/support/swagger-ui/**", "/api/support/swagger-ui.html"
     };
     private static final String TICKETS = "/api/support/tickets";
 

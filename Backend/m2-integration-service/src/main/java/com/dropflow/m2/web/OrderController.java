@@ -33,6 +33,7 @@ public class OrderController {
     }
 
     @Operation(summary = "Détail d'une commande reçue", description = "Statut, commande normalisée et payload brut de la plateforme.")
+    @ApiResponse(responseCode = "200", description = "Commande reçue", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "404", description = "Commande inconnue")
     @GetMapping("/orders/{rawOrderId}")
     public ReceivedOrderDetailDto order(@PathVariable UUID rawOrderId) throws IOException {

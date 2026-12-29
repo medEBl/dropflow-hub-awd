@@ -26,7 +26,7 @@ The service registers in Eureka as `transactions-service` and listens on `8085` 
 | `CONFIG_SERVER_URL` | `http://localhost:8888` (optional) | `http://config-server:8888` |
 | `EUREKA_URL` | `http://localhost:8761/eureka` | `http://eureka-server:8761/eureka` |
 | `DROPFLOW_DELIVERY_API_TOKEN` | unset (delivery HTTP settlements fail closed) | set only for the trusted delivery integration |
-| `SWAGGER_ENABLED` | `false` | `false` unless protected access is configured |
+| `SWAGGER_ENABLED` | `true` | `false` to hide the documentation |
 
 The datasource keeps `spring.jpa.hibernate.ddl-auto=validate`. Local startup uses localhost; container-to-container connections must use Compose service names.
 
@@ -50,7 +50,7 @@ Roles come from the JWT's `realm_access.roles`; wallet owners from its `merchant
 `POST /api/settlements`, `/api/transactions/settlements` and `/api/transactions/settlements/delivered` take ready-made amounts and
 are internal: they require `X-Dropflow-Delivery-Token` and are refused while `DROPFLOW_DELIVERY_API_TOKEN` is empty.
 
-Swagger (`SWAGGER_ENABLED=true`, then `http://localhost:8085/swagger-ui.html`) requires an ADMIN JWT.
+Swagger: `http://localhost:8080/api/transactions/swagger-ui.html` (page open to all, the calls need a JWT). `SWAGGER_ENABLED=false` turns it off.
 
 ## Tests
 

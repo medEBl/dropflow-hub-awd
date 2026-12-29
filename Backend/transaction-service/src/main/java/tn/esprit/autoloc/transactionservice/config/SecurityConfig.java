@@ -24,7 +24,10 @@ public class SecurityConfig {
     private static final String[] PUBLIC_ENDPOINTS = {
             "/actuator/health/**",
             "/actuator/info",
-            "/error"
+            "/error",
+            "/api/transactions/v3/api-docs/**",
+            "/api/transactions/swagger-ui/**",
+            "/api/transactions/swagger-ui.html"
     };
 
     @Bean
@@ -38,8 +41,6 @@ public class SecurityConfig {
                                 "/api/transactions/settlements",
                                 "/api/transactions/settlements/delivered",
                                 "/api/settlements").permitAll()
-                        .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**")
-                                .hasRole("ADMIN")
                         .requestMatchers("/api/transactions/platform/**", "/api/transactions/refunds")
                                 .hasAnyRole("ADMIN", "FINANCE_AGENT")
                         .requestMatchers("/api/transactions/merchant/**", "/api/settlements/merchant/**", "/api/payouts/**")

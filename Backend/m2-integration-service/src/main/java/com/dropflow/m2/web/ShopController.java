@@ -75,6 +75,7 @@ public class ShopController {
     }
 
     @Operation(summary = "Détail d'une boutique")
+    @ApiResponse(responseCode = "200", description = "Boutique", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "404", description = "Boutique inconnue")
     @GetMapping("/{shopId}")
     public ShopDto get(@PathVariable UUID shopId) {
@@ -82,12 +83,17 @@ public class ShopController {
     }
 
     @Operation(summary = "Activer ou désactiver une boutique", description = "Une boutique désactivée refuse ses webhooks (409).")
+    @ApiResponse(responseCode = "200", description = "Boutique modifiée", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "Champs invalides")
+    @ApiResponse(responseCode = "404", description = "Boutique inconnue")
     @PatchMapping("/{shopId}")
     public ShopDto setActive(@PathVariable UUID shopId, @Valid @RequestBody ShopStatusRequest request) {
         return toDto(shopService.setActive(shopId, request.active()));
     }
 
     @Operation(summary = "Commandes reçues d'une boutique", description = "Filtre facultatif : RECEIVED, IMPORTED, REJECTED, QUARANTINED.")
+    @ApiResponse(responseCode = "200", description = "Commandes reçues", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "404", description = "Boutique inconnue")
     @GetMapping("/{shopId}/orders")
     public List<ReceivedOrderDto> orders(@PathVariable UUID shopId, @RequestParam(required = false) RawOrderStatus status) {
         shopService.get(shopId);
@@ -96,6 +102,7 @@ public class ShopController {
 
     @Operation(summary = "Synchroniser la boutique", description = "Rejoue les commandes en quarantaine (M1 était indisponible).")
     @ApiResponse(responseCode = "202", description = "Commandes renvoyées dans la file de traitement")
+    @ApiResponse(responseCode = "404", description = "Boutique inconnue")
     @PostMapping("/{shopId}/sync")
     public ResponseEntity<SyncResultDto> sync(@PathVariable UUID shopId) {
         shopService.get(shopId);
@@ -103,6 +110,8 @@ public class ShopController {
     }
 
     @Operation(summary = "Journal d'intégration d'une boutique (100 dernières entrées)")
+    @ApiResponse(responseCode = "200", description = "Entrées du journal", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "404", description = "Boutique inconnue")
     @GetMapping("/{shopId}/logs")
     public List<LogDto> logs(@PathVariable UUID shopId) {
         shopService.get(shopId);

@@ -20,7 +20,7 @@ case "$secret" in
 esac
 
 # Étapes séparées : si M2 ne répond pas, on s'arrête au lieu de signer un corps vide.
-if ! docs=$(curl -sf "$m2_url/v3/api-docs"); then
+if ! docs=$(curl -sf "$m2_url/api/integrations/v3/api-docs"); then
   echo "M2 ne répond pas sur $m2_url : démarrez-le (demo/start-local.sh) puis relancez." >&2
   exit 1
 fi

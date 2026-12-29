@@ -9,7 +9,7 @@
 | Messagerie | RabbitMQ (exchange `dropflow.events.topic`, DLX `dropflow.events.dlx`) |
 | Synchrone | OpenFeign → M1 `GET /api/products/sku/{sku}` (nom Eureka, jeton `SERVICE`, circuit breaker Resilience4j) |
 | Port / Eureka | 8082 / `M2-INTEGRATION-SERVICE` |
-| Documentation d'API | Swagger UI `http://localhost:8082/swagger-ui.html` · détails dans `Backend/m2-integration-service/README.md` |
+| Documentation d'API | Swagger UI `http://localhost:8082/api/integrations/swagger-ui.html` · détails dans `Backend/m2-integration-service/README.md` |
 | Propriété de la commande | **M3** : M2 est un adaptateur d'ingestion, il ne possède pas l'agrégat Commande |
 
 ## 1. Traçabilité : exigence → implémentation → preuve

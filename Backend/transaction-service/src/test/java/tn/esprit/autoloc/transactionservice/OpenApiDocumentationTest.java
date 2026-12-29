@@ -35,7 +35,7 @@ class OpenApiDocumentationTest {
             assertNotNull(stream);
             properties.load(stream);
         }
-        assertEquals("${SWAGGER_ENABLED:false}", properties.getProperty("springdoc.api-docs.enabled"));
-        assertEquals("${SWAGGER_ENABLED:false}", properties.getProperty("springdoc.swagger-ui.enabled"));
+        assertEquals("${SWAGGER_ENABLED:true}", properties.getProperty("springdoc.api-docs.enabled"));
+        assertEquals("${SWAGGER_ENABLED:true}", properties.getProperty("springdoc.swagger-ui.enabled"));
     }
 }

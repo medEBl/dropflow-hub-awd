@@ -28,7 +28,7 @@ public class SecurityConfig {
 
     private static final String[] PUBLIC = {
             "/actuator/health/**", "/actuator/info", "/actuator/metrics/**", "/error",
-            "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html",
+            "/api/exchanges/v3/api-docs/**", "/api/exchanges/swagger-ui/**", "/api/exchanges/swagger-ui.html",
             // Stubs of M3/M1, only present with the "mock" profile; M6 calls them itself, without a token.
             "/mock/**"
     };

@@ -29,7 +29,8 @@ import org.springframework.security.web.SecurityFilterChain;
 public class SecurityConfig {
 
     private static final String[] PUBLIC = {
-            "/actuator/health/**", "/actuator/info", "/error", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html"
+            "/actuator/health/**", "/actuator/info", "/error",
+            "/api/integrations/v3/api-docs/**", "/api/integrations/swagger-ui/**", "/api/integrations/swagger-ui.html"
     };
 
     @Bean

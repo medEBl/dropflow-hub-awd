@@ -36,6 +36,8 @@ springdoc:
   swagger-ui:
     enabled: ${M1_API_DOCS_ENABLED:true}
     persist-authorization: true      # le jeton saisi via « Authorize » survit au rechargement de la page
+    oauth:
+      client-id: dropflow-swagger   # connexion Keycloak depuis « Authorize »
     operations-sorter: method
     tags-sorter: alpha
     display-request-duration: true

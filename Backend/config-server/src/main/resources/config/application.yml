@@ -5,6 +5,8 @@ eureka:
       defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
     healthcheck:
       enabled: true
+    # A service reports DOWN while it starts: tell Eureka about the change to UP after 5 s instead of 30 s
+    instance-info-replication-interval-seconds: 5
   instance:
     prefer-ip-address: true
 

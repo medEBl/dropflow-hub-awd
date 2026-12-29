@@ -68,5 +68,5 @@ start api-gateway java -jar "$(jar api-gateway)"
 wait_http api-gateway http://localhost:8080/actuator/health
 
 echo
-echo "Prêt. Eureka : http://localhost:8761   Swagger M2 : http://localhost:8082/swagger-ui.html   RabbitMQ : http://localhost:15672"
+echo "Prêt. Eureka : http://localhost:8761   Swagger M2 : http://localhost:8082/api/integrations/swagger-ui.html   RabbitMQ : http://localhost:15672"
 echo "Démonstration : $DEMO/demo.sh   Messages en attente : $DEMO/peek-queue.sh   Arrêt : $DEMO/stop-local.sh"

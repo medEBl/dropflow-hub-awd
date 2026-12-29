@@ -12,3 +12,13 @@ spring:
         initial-interval: 2000
         multiplier: 1.2
         max-interval: 5000
+
+# Sous /api/integrations : la Gateway sert aussi la documentation
+springdoc:
+  api-docs:
+    path: /api/integrations/v3/api-docs
+  swagger-ui:
+    path: /api/integrations/swagger-ui.html
+    persist-authorization: true
+    oauth:
+      client-id: dropflow-swagger
