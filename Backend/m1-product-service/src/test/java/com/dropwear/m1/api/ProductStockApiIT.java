@@ -5,6 +5,7 @@ import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -74,6 +75,34 @@ class ProductStockApiIT extends AbstractIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].type").value("INITIAL_STOCK"))
                 .andExpect(jsonPath("$.content[0].quantity").value(100));
+    }
+
+    @Test
+    @DisplayName("DELETE /api/products/{id} : propriétaire seulement, jamais en vente ni avec du stock réservé ou commandé")
+    void deletingAProduct() throws Exception {
+        String id = createProduct("sup_1", SKU, 10, 2);
+        mvc.perform(delete("/api/products/" + id).with(supplier("sup_1")))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PRODUCT_STILL_ACTIVE"));
+
+        String reservation = reserveOk(id, "mrc_1", 2);
+        mvc.perform(patch("/api/products/" + id + "/status").with(supplier("sup_1"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"ARCHIVED\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(delete("/api/products/" + id).with(supplier("sup_1")))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PRODUCT_HAS_RESERVATIONS"));
+        mvc.perform(delete("/api/products/" + id).with(supplier("sup_2"))).andExpect(status().isForbidden());
+        mvc.perform(delete("/api/products/" + id).with(merchant("mrc_1"))).andExpect(status().isForbidden());
+
+        mvc.perform(delete("/api/products/" + id + "/reservations/" + reservation).with(merchant("mrc_1")))
+                .andExpect(status().is2xxSuccessful());
+        mvc.perform(delete("/api/products/" + id).with(supplier("sup_1"))).andExpect(status().isNoContent());
+        mvc.perform(get("/api/products/" + id).with(supplier("sup_1"))).andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("Les métriques ne sont pas publiques sur le port de l'API")
+    void metricsNeedATokenOnTheApiPort() throws Exception {
+        mvc.perform(get("/actuator/prometheus")).andExpect(status().isUnauthorized());
     }
 
     @Test

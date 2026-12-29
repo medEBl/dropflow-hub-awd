@@ -14,6 +14,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -179,6 +180,19 @@ public class ProductController {
                                         @Valid @RequestBody ProductStatusRequest request) {
         Actor actor = actorResolver.resolve(authentication);
         return ProductMapper.toResponse(productService.changeStatus(actor, id, request.status()), actor);
+    }
+
+    @Operation(summary = "Supprimer un produit",
+            description = "Suppression définitive d'un brouillon ou d'un produit archivé que rien n'utilise. Le journal des mouvements est conservé.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "Produit supprimé."),
+            @ApiResponse(responseCode = "404", description = "Produit inconnu (`PRODUCT_NOT_FOUND`)."),
+            @ApiResponse(responseCode = "409", description = "Suppression refusée : `PRODUCT_STILL_ACTIVE`, `PRODUCT_HAS_RESERVATIONS` ou `PRODUCT_HAS_ORDERS`.")})
+    @DeleteMapping("/{id}")
+    @PreAuthorize(MANAGERS)
+    public ResponseEntity<Void> delete(Authentication authentication, @PathVariable String id) {
+        productService.delete(actorResolver.resolve(authentication), id);
+        return ResponseEntity.noContent().build();
     }
 
     @Operation(summary = "Ajouter une variante (SKU)")

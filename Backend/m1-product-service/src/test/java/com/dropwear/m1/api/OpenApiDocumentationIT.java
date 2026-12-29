@@ -38,6 +38,7 @@ class OpenApiDocumentationIT extends AbstractIntegrationTest {
             "PATCH /api/products/{id}/status",
             "POST /api/products/{id}/variants",
             "PUT /api/products/{id}/variants/{sku}",
+            "DELETE /api/products/{id}",
             "POST /api/products/{id}/reserve",
             "GET /api/products/{id}/reservations/{reservationId}",
             "DELETE /api/products/{id}/reservations/{reservationId}",
@@ -64,6 +65,12 @@ class OpenApiDocumentationIT extends AbstractIntegrationTest {
 
         assertThat(documented).as("opérations documentées").containsExactlyInAnyOrderElementsOf(EXPECTED_OPERATIONS);
         assertThat(documented).as("l'actuator n'appartient pas au contrat").noneMatch(o -> o.contains("/actuator"));
+    }
+
+    @Test
+    void theDocumentationPageBehindTheGatewayIsPublicAndUsesRelativeAddresses() throws Exception {
+        mvc.perform(get("/docs.html")).andExpect(status().isOk());
+        assertThat(doc.path("servers").path(0).path("url").asText()).isEqualTo("/");
     }
 
     @Test
