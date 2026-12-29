@@ -141,6 +141,7 @@ export default function ParcelDetail({ id, user }: { id: string; user: CurrentUs
         <section data-reveal className="df-card p-6 flex flex-col gap-5">
           <h2 className="df-h-s">Transport et paiement</h2>
           <dl className="df-kv">
+            {canAct && <RecipientRows id={parcel.id} />}
             <dt>Transporteur</dt>
             <dd>{parcel.carrierName ?? "Choisi à l'emballage"}</dd>
             <dt>N° de suivi</dt>
@@ -166,6 +167,18 @@ export default function ParcelDetail({ id, user }: { id: string; user: CurrentUs
       {printing && <LabelDialog id={parcel.id} onClose={() => setPrinting(false)} />}
       <Toast toast={toast} onClose={() => setToast(null)} />
     </div>
+  );
+}
+
+/** Nom, téléphone et adresse du client. Si la commande n'est pas lisible, le reste de la fiche s'affiche quand même. */
+function RecipientRows({ id }: { id: number }) {
+  const { data, error } = useLoad(() => logistics.recipient(id), { key: String(id) });
+  const lines = data ? [data.fullName, data.phone, [data.address, data.city].filter(Boolean).join(", ")].filter(Boolean) : [];
+  return (
+    <>
+      <dt>Client à livrer</dt>
+      <dd>{data ? lines.map((line) => <div key={line}>{line}</div>) : error ? "Adresse indisponible pour le moment" : "…"}</dd>
+    </>
   );
 }
 

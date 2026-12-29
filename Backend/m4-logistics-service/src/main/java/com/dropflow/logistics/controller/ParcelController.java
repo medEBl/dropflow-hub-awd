@@ -3,6 +3,7 @@ package com.dropflow.logistics.controller;
 import com.dropflow.logistics.dto.*;
 import com.dropflow.logistics.enums.ShipmentStatus;
 import com.dropflow.logistics.service.LogisticsService;
+import com.dropflow.logistics.service.RecipientService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -24,9 +25,11 @@ import java.util.List;
 public class ParcelController {
 
     private final LogisticsService logisticsService;
+    private final RecipientService recipientService;
 
-    public ParcelController(LogisticsService logisticsService) {
+    public ParcelController(LogisticsService logisticsService, RecipientService recipientService) {
         this.logisticsService = logisticsService;
+        this.recipientService = recipientService;
     }
 
     @GetMapping
@@ -99,12 +102,23 @@ public class ParcelController {
         return logisticsService.fail(id, request);
     }
 
+    @GetMapping("/{id}/recipient")
+    @Operation(summary = "Client à livrer (nom, téléphone, adresse)",
+            description = "Appel synchrone de M4 vers M3 (OpenFeign, par le nom Eureka commandes-service). Rôles : LOGISTICS, ADMIN.")
+    @ApiResponse(responseCode = "200", description = "Coordonnées du client", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "404", description = "Colis introuvable, ou commande inconnue de M3")
+    @ApiResponse(responseCode = "503", description = "M3 ne répond pas, ou circuit ouvert")
+    public RecipientResponse recipient(@Parameter(example = "88") @PathVariable Long id) {
+        return recipientService.findRecipient(id);
+    }
+
     @GetMapping(value = "/{id}/label", produces = "text/plain;charset=UTF-8")
-    @Operation(summary = "Télécharger le bordereau d'expédition")
+    @Operation(summary = "Télécharger le bordereau d'expédition",
+            description = "Avec l'adresse du client, lue chez M3. Si M3 ne répond pas, le bordereau est rendu sans l'adresse.")
     @ApiResponse(responseCode = "200", description = "Bordereau")
     @ApiResponse(responseCode = "404", description = "Colis introuvable")
     @ApiResponse(responseCode = "409", description = "Colis pas encore emballé")
     public String label(@Parameter(example = "88") @PathVariable Long id) {
-        return logisticsService.label(id);
+        return recipientService.label(id);
     }
 }

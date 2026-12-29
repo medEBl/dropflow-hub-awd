@@ -1,5 +1,6 @@
 package com.dropflow.logistics.service;
 
+import com.dropflow.logistics.config.LogisticsProperties;
 import com.dropflow.logistics.config.RabbitMQConfig;
 import com.dropflow.logistics.dto.*;
 import com.dropflow.logistics.entity.*;
@@ -9,7 +10,7 @@ import com.dropflow.logistics.event.ExchangeApprovedEvent;
 import com.dropflow.logistics.event.OrderConfirmedEvent;
 import com.dropflow.logistics.event.ParcelDeliveredEvent;
 import com.dropflow.logistics.event.ShipmentStatusUpdatedEvent;
-import com.dropflow.logistics.exception.InvalidStateException;
+import com.dropflow.logistics.exception.PackageTooHeavyException;
 import com.dropflow.logistics.exception.ResourceNotFoundException;
 import com.dropflow.logistics.producer.LogisticsEventProducer;
 import com.dropflow.logistics.repository.CarrierRepository;
@@ -24,7 +25,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.List;
-import java.util.stream.Collectors;
 
 /**
  * Logique métier de M4. Chaque méthode publique = une transaction PostgreSQL.
@@ -42,15 +42,17 @@ public class LogisticsService {
     private final CarrierRepository carrierRepository;
     private final LogisticsEventProducer publisher;
     private final CurrentUser currentUser;
+    private final LogisticsProperties properties;
 
     public LogisticsService(ShipmentRepository shipmentRepository, PickupRequestRepository pickupRepository,
                             CarrierRepository carrierRepository, LogisticsEventProducer publisher,
-                            CurrentUser currentUser) {
+                            CurrentUser currentUser, LogisticsProperties properties) {
         this.shipmentRepository = shipmentRepository;
         this.pickupRepository = pickupRepository;
         this.carrierRepository = carrierRepository;
         this.publisher = publisher;
         this.currentUser = currentUser;
+        this.properties = properties;
     }
 
     // ================================================================ événements entrants (asynchrone)
@@ -162,6 +164,9 @@ public class LogisticsService {
 
     /** Contrôle qualité + emballage + bordereau (trackingNumber unique). */
     public PackResponse pack(Long id, PackRequest request) {
+        if (request.packageWeightGrams() > properties.maxPackageWeightGrams()) {
+            throw new PackageTooHeavyException("packageWeightGrams must be at most " + properties.maxPackageWeightGrams());
+        }
         Shipment shipment = getShipment(id);
         Carrier carrier = carrierRepository.findByNameIgnoreCase(request.carrierName().trim())
                 .orElseGet(() -> carrierRepository.save(new Carrier(request.carrierName().trim(), CarrierType.MANUAL)));
@@ -206,35 +211,7 @@ public class LogisticsService {
         return LogisticsMapper.toResponse(shipment);
     }
 
-    /** Bordereau d'expédition en texte (la génération PDF est prévue dans une itération suivante). */
-    @Transactional(readOnly = true)
-    public String label(Long id) {
-        Shipment s = getShipment(id);
-        if (s.getTrackingNumber() == null) {
-            throw new InvalidStateException("Parcel " + id + " is not packed yet: no shipping label");
-        }
-        return """
-                ===== DROPFLOW HUB - BORDEREAU D'EXPEDITION =====
-                N° de suivi   : %s
-                Transporteur  : %s
-                Commande      : %d
-                Contenu       : %s
-                Poids         : %d g
-                A encaisser   : %s TND
-                =================================================
-                """.formatted(s.getTrackingNumber(), s.getCarrier().getName(), s.getOrderId(),
-                contentOf(s), s.getPackage().getWeightGrams(), s.getCodAmount());
-    }
-
     // ================================================================ utilitaires
-
-    /** "2 x TSHIRT-L, 1 x MUG" ; le SKU seul si la quantité est inconnue. */
-    private static String contentOf(Shipment s) {
-        return s.getItems().stream().map(i -> {
-            String name = i.getSku() != null ? i.getSku() : i.getProductId();
-            return i.getQuantity() != null ? i.getQuantity() + " x " + name : name;
-        }).collect(Collectors.joining(", "));
-    }
 
     private Shipment getShipment(Long id) {
         return shipmentRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Parcel", id));
