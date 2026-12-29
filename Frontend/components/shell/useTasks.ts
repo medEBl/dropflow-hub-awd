@@ -77,17 +77,19 @@ export function useTasks(user: CurrentUser) {
   const [balance, setBalance] = useState<number | null>(null);
   const [news, setNews] = useState<Task | null>(null);
   const known = useRef(new Map<TaskKey, Task>());
+  /** Relit les compteurs tout de suite, sans annoncer une seconde fois ce qu'une notification vient de dire. */
+  const refresh = useRef<() => void>(() => {});
 
   useEffect(() => {
     let stopped = false;
-    const load = async () => {
+    const load = async (silent = false) => {
       if (document.hidden) return;
       const results = await Promise.allSettled(sources(user).map((source) => source()));
       if (stopped) return;
       for (const result of results) {
         if (result.status !== "fulfilled") continue;
         const before = known.current.get(result.value.key);
-        if (before && result.value.count > before.count) setNews(result.value);
+        if (!silent && before && result.value.count > before.count) setNews(result.value);
         known.current.set(result.value.key, result.value);
       }
       setTasks(Array.from(known.current.values()));
@@ -99,14 +101,16 @@ export function useTasks(user: CurrentUser) {
       }
     };
     load();
-    const timer = setInterval(load, EVERY_MS);
-    document.addEventListener("visibilitychange", load);
+    refresh.current = () => load(true);
+    const tick = () => load();
+    const timer = setInterval(tick, EVERY_MS);
+    document.addEventListener("visibilitychange", tick);
     return () => {
       stopped = true;
       clearInterval(timer);
-      document.removeEventListener("visibilitychange", load);
+      document.removeEventListener("visibilitychange", tick);
     };
   }, [user]);
 
-  return { tasks, balance, news, clearNews: () => setNews(null) };
+  return { tasks, balance, news, clearNews: () => setNews(null), refresh: () => refresh.current() };
 }

@@ -1,5 +1,6 @@
 package com.dropflow.support.event;
 
+import com.dropflow.support.notification.NotificationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.bson.Document;
@@ -41,6 +42,7 @@ public class EventRecorder {
     private static final String MASK = "***";
 
     private final SystemEventLogRepository repository;
+    private final NotificationService notifications;
     private final JsonMapper jsonMapper;
     private final Clock clock;
 
@@ -78,6 +80,8 @@ public class EventRecorder {
             // RabbitMQ delivers "at least once": the second delivery of the same event is simply ignored
             log.info("Event {} already logged, ignored", id);
         }
+        // Also after a duplicate: if the first try stopped between the two, the retry finishes the job
+        notifications.notifyAbout(event);
     }
 
     private Map<String, Object> parse(Message message, String routingKey) {

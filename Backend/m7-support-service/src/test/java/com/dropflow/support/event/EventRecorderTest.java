@@ -1,5 +1,6 @@
 package com.dropflow.support.event;
 
+import com.dropflow.support.notification.NotificationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -30,11 +31,12 @@ class EventRecorderTest {
     private static final Instant NOW = Instant.parse("2026-12-25T18:00:00Z");
 
     private final SystemEventLogRepository repository = mock(SystemEventLogRepository.class);
+    private final NotificationService notifications = mock(NotificationService.class);
     private EventRecorder recorder;
 
     @BeforeEach
     void setUp() {
-        recorder = new EventRecorder(repository, JsonMapper.builder().build(), Clock.fixed(NOW, ZoneOffset.UTC));
+        recorder = new EventRecorder(repository, notifications, JsonMapper.builder().build(), Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private static Message message(String routingKey, String json) {

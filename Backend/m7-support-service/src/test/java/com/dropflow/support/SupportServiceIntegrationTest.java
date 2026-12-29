@@ -1,6 +1,7 @@
 package com.dropflow.support;
 
 import com.dropflow.support.event.SystemEventLogRepository;
+import com.dropflow.support.notification.Notification;
 import com.dropflow.support.ticket.MarketingTicketRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -13,8 +14,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.testcontainers.junit.jupiter.Container;
@@ -27,6 +31,7 @@ import java.time.Duration;
 import java.util.Map;
 
 import static com.dropflow.support.TestTokens.ADMIN;
+import static com.dropflow.support.TestTokens.LOGISTICS;
 import static com.dropflow.support.TestTokens.MERCHANT_1;
 import static com.dropflow.support.TestTokens.MERCHANT_2;
 import static com.dropflow.support.TestTokens.SUPPORT;
@@ -48,6 +53,7 @@ class SupportServiceIntegrationTest {
 
     private static final String TEAM_EXCHANGE = "dropflow.events.topic";
     private static final String TICKETS = "/api/support/tickets";
+    private static final String NOTIFICATIONS = "/api/support/notifications";
 
     @Container
     @ServiceConnection
@@ -67,11 +73,14 @@ class SupportServiceIntegrationTest {
     private SystemEventLogRepository events;
     @Autowired
     private MarketingTicketRepository tickets;
+    @Autowired
+    private MongoTemplate mongoTemplate;
 
     @BeforeEach
     void clean() {
         events.deleteAll();
         tickets.deleteAll();
+        mongoTemplate.remove(new Query(), Notification.class);
     }
 
     /** Sent like the other services do: JSON bytes, no Java class. */
@@ -149,6 +158,58 @@ class SupportServiceIntegrationTest {
                     "x-dead-letter-exchange", "dropflow.events.dlx", "x-dead-letter-routing-key", queue + ".dlq")).build());
             assertThat(declared).isEqualTo(queue);
         }
+    }
+
+    private ResultActions notificationsOf(RequestPostProcessor who) throws Exception {
+        return mvc.perform(get(NOTIFICATIONS).with(who)).andExpect(status().isOk());
+    }
+
+    @Test
+    void anEventNotifiesTheRightPeopleOnceAndEachOneReadsItAlone() throws Exception {
+        send("orders.confirmed", event("n1", "ORDER_CONFIRMED", "7"));
+        send("orders.confirmed", event("n1", "ORDER_CONFIRMED", "7"));
+        await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> notificationsOf(LOGISTICS).andExpect(jsonPath("$.unread").value(1)));
+        // M4 does not send the merchant: M7 finds it with the order
+        send("shipment.delivered", "{\"event\":\"PARCEL_DELIVERED\",\"orderId\":7}");
+        await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> notificationsOf(MERCHANT_1).andExpect(jsonPath("$.unread").value(2)));
+
+        notificationsOf(MERCHANT_2).andExpect(jsonPath("$.items", hasSize(0))).andExpect(jsonPath("$.unread").value(0));
+        String body = notificationsOf(MERCHANT_1)
+                .andExpect(jsonPath("$.items[0].message").value("Commande #7 livrée"))
+                .andExpect(jsonPath("$.items[0].targetId").value("7"))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        String id = body.replaceFirst("(?s).*?\"id\":\"([^\"]+)\".*", "$1");
+
+        mvc.perform(put(NOTIFICATIONS + "/" + id + "/read").with(MERCHANT_2)).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.type").value("https://dropflow-hub.local/problems/notification-not-found"));
+        mvc.perform(put(NOTIFICATIONS + "/" + id + "/read").with(MERCHANT_1)).andExpect(status().isNoContent());
+        notificationsOf(MERCHANT_1).andExpect(jsonPath("$.unread").value(1)).andExpect(jsonPath("$.items[0].read").value(true));
+        mvc.perform(put(NOTIFICATIONS + "/read").with(MERCHANT_1)).andExpect(status().isNoContent());
+        notificationsOf(MERCHANT_1).andExpect(jsonPath("$.unread").value(0));
+        notificationsOf(LOGISTICS).andExpect(jsonPath("$.unread").value(1));
+    }
+
+    @Test
+    void aConnectedBrowserReceivesTheAnswerToItsQuestionLive() throws Exception {
+        String id = createTicket(MERCHANT_1, "");
+        notificationsOf(SUPPORT).andExpect(jsonPath("$.items[0].targetId").value(id));
+
+        MvcResult mine = mvc.perform(get(NOTIFICATIONS + "/stream").with(MERCHANT_1)).andReturn();
+        MvcResult other = mvc.perform(get(NOTIFICATIONS + "/stream").with(MERCHANT_2)).andReturn();
+        reply(id, SUPPORT).andExpect(status().isOk());
+
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+                assertThat(mine.getResponse().getContentAsString(StandardCharsets.UTF_8))
+                        .contains("event:ready").contains("event:notification").contains("Un conseiller a répondu : Few sales"));
+        assertThat(other.getResponse().getContentAsString()).contains("event:ready").doesNotContain("event:notification");
+    }
+
+    @Test
+    void aDeletedQuestionLeavesNoNotification() throws Exception {
+        String id = createTicket(MERCHANT_1, "");
+        notificationsOf(SUPPORT).andExpect(jsonPath("$.unread").value(1));
+        mvc.perform(delete(TICKETS + "/" + id).with(MERCHANT_1)).andExpect(status().isNoContent());
+        notificationsOf(SUPPORT).andExpect(jsonPath("$.unread").value(0));
     }
 
     private String createTicket(RequestPostProcessor who, String extra) throws Exception {

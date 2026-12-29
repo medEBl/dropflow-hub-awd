@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerAuthContext, withAuthCookies } from "@/lib/server/keycloak-session";
 
 /** Adresse commune des services (Gateway). Un service lancé seul se règle avec M1_API_URL … M7_API_URL. */
-const gateway = () => process.env.GATEWAY_URL || process.env.NEXT_PUBLIC_GATEWAY_URL || "http://localhost:8080";
+export const gateway = () => process.env.GATEWAY_URL || process.env.NEXT_PUBLIC_GATEWAY_URL || "http://localhost:8080";
 
 interface RelayOptions {
   /** Adresse directe du service, sinon la Gateway. */

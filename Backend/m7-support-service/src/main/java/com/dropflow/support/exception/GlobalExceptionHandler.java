@@ -36,6 +36,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return problem(HttpStatus.NOT_FOUND, "ticket-not-found", "Ticket not found", ex.getMessage(), req.getRequestURI());
     }
 
+    @ExceptionHandler(NotificationNotFoundException.class)
+    public ProblemDetail handleNoNotification(NotificationNotFoundException ex, HttpServletRequest req) {
+        return problem(HttpStatus.NOT_FOUND, "notification-not-found", "Notification not found", ex.getMessage(), req.getRequestURI());
+    }
+
     @ExceptionHandler(TicketClosedException.class)
     public ProblemDetail handleClosed(TicketClosedException ex, HttpServletRequest req) {
         return problem(HttpStatus.CONFLICT, "ticket-closed", "Ticket closed", ex.getMessage(), req.getRequestURI());

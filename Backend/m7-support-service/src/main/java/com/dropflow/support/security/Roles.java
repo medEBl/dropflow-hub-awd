@@ -15,6 +15,11 @@ public final class Roles {
     /** "Agent technique / marketing" of the design: answers the tickets. */
     public static final String SUPPORT = "SUPPORT";
 
+    /** Receive notifications only. */
+    public static final String AGENT = "AGENT";
+    public static final String LOGISTICS = "LOGISTICS";
+    public static final String SUPPLIER = "SUPPLIER";
+
     private Roles() {
     }
 

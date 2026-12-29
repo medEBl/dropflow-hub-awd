@@ -19,6 +19,7 @@ public final class TestTokens {
     public static final RequestPostProcessor MERCHANT_1 = user("merchant1", "MERCHANT", "mrc_007");
     public static final RequestPostProcessor MERCHANT_2 = user("merchant2", "MERCHANT", "mrc_008");
     public static final RequestPostProcessor AGENT = user("agent1", "AGENT", null);
+    public static final RequestPostProcessor LOGISTICS = user("logistic1", "LOGISTICS", null);
 
     private TestTokens() {
     }

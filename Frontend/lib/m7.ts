@@ -161,6 +161,46 @@ export const tickets = {
   close: (id: string) => m7<Ticket>(`support/tickets/${encodeURIComponent(id)}/close`, send("PUT")),
 };
 
+// ---- Notifications ----
+export type NotificationTopic = "ORDER" | "CALL" | "PARCEL" | "EXCHANGE" | "FINANCE" | "STOCK" | "SHOP" | "TICKET";
+
+export interface Notification {
+  id: string;
+  topic: NotificationTopic;
+  level: EventLevel;
+  message: string;
+  /** Commande, échange, produit ou question à ouvrir. */
+  targetId: string | null;
+  createdAt: string;
+  read: boolean;
+}
+
+export interface NotificationList {
+  /** Les 30 dernières. */
+  items: Notification[];
+  unread: number;
+}
+
+const PAGE: Record<NotificationTopic, string> = {
+  ORDER: "/orders",
+  CALL: "/call-center",
+  PARCEL: "/logistics",
+  EXCHANGE: "/exchanges",
+  FINANCE: "/finance",
+  STOCK: "/products",
+  SHOP: "/integrations/logs",
+  TICKET: "/support",
+};
+export const notificationLink = ({ topic, targetId }: Notification) => (targetId ? `${PAGE[topic]}/${encodeURIComponent(targetId)}` : PAGE[topic]);
+
+export const notifications = {
+  list: () => m7<NotificationList>("support/notifications"),
+  read: (id: string) => m7<null>(`support/notifications/${encodeURIComponent(id)}/read`, send("PUT")),
+  readAll: () => m7<null>("support/notifications/read", send("PUT")),
+  /** Connexion ouverte (Server-Sent Events) : une par onglet affiché. */
+  streamUrl: "/api/m7/support/notifications/stream",
+};
+
 export interface EventFilters {
   source?: EventSource;
   level?: EventLevel;

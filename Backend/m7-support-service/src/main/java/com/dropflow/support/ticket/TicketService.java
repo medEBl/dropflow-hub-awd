@@ -2,6 +2,7 @@ package com.dropflow.support.ticket;
 
 import com.dropflow.support.exception.MissingMerchantException;
 import com.dropflow.support.exception.TicketNotFoundException;
+import com.dropflow.support.notification.NotificationService;
 import com.dropflow.support.security.CurrentUser;
 import com.dropflow.support.ticket.dto.CreateTicketRequest;
 import com.dropflow.support.ticket.dto.TicketResponse;
@@ -24,6 +25,7 @@ public class TicketService {
     private final MarketingTicketRepository repository;
     private final MongoTemplate mongo;
     private final CurrentUser currentUser;
+    private final NotificationService notifications;
     private final Clock clock;
 
     public TicketResponse create(CreateTicketRequest request) {
@@ -33,7 +35,9 @@ public class TicketService {
         }
         MarketingTicket ticket = new MarketingTicket(merchantId.trim(), currentUser.username(), request.platform(),
                 request.subject().trim(), request.message().trim(), request.dailyBudget(), clock.instant());
-        return TicketResponse.from(repository.save(ticket));
+        MarketingTicket saved = repository.save(ticket);
+        notifications.ticketOpened(saved);
+        return TicketResponse.from(saved);
     }
 
     /** Newest first; a null filter is ignored. */
@@ -63,12 +67,15 @@ public class TicketService {
         MarketingTicket ticket = visible(id);
         ticket.requireUnanswered();
         repository.delete(ticket);   // checks the version: an answer arriving at the same moment gives a 409
+        notifications.ticketDeleted(ticket);
     }
 
     public TicketResponse reply(String id, String message) {
         MarketingTicket ticket = visible(id);
         ticket.reply(currentUser.username(), message.trim(), clock.instant());
-        return TicketResponse.from(repository.save(ticket));
+        MarketingTicket saved = repository.save(ticket);
+        notifications.ticketAnswered(saved);
+        return TicketResponse.from(saved);
     }
 
     public TicketResponse close(String id) {

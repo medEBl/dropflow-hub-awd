@@ -6,13 +6,15 @@ import { usePathname } from "next/navigation";
 import { Bell, CheckCircle2, ChevronRight, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Settings, Sun, Wallet, X } from "lucide-react";
 import { Logo } from "@/components/ui/Logo";
 import { PointerGlow } from "@/components/ui/motion";
-import { Toast, money } from "@/components/ui/kit";
+import { Toast, money, timeAgo, type ToastMsg } from "@/components/ui/kit";
 import { CatalogAccess } from "@/components/m1/catalog";
 import { can as canProducts } from "@/lib/m1";
+import { notificationLink } from "@/lib/m7";
 import { roleLabel, type CurrentUser } from "@/lib/roles";
 import { crumbs, navFor } from "./nav";
 import { useTheme } from "./theme";
 import { Curtain } from "./Transition";
+import { useNotifications } from "./useNotifications";
 import { TasksContext, useTasks } from "./useTasks";
 
 export const initials = (name: string) =>
@@ -53,7 +55,12 @@ function Popover({ label, button, children, className = "" }: { label: string; b
 export default function AppShell({ user, children }: { user: CurrentUser; children: React.ReactNode }) {
   const pathname = usePathname();
   const groups = useMemo(() => navFor(user.roles), [user.roles]);
-  const { tasks, balance, news, clearNews } = useTasks(user);
+  const { tasks, balance, news, clearNews, refresh } = useTasks(user);
+  const [live, setLive] = useState<ToastMsg>(null);
+  const inbox = useNotifications((fresh) => {
+    setLive({ kind: fresh.level === "WARNING" ? "error" : "info", text: fresh.message });
+    refresh();
+  });
   const [theme, setTheme] = useTheme();
   const [collapsed, setCollapsed] = useState(false);
   const [open, setOpen] = useState(false);
@@ -133,12 +140,19 @@ export default function AppShell({ user, children }: { user: CurrentUser; childr
               {theme === "dark" ? <Sun /> : <Moon />}
             </button>
             <Popover
-              label={pending.length ? `${pending.length} ${pending.length > 1 ? "sujets" : "sujet"} à traiter` : "Rien à traiter"}
+              label={[
+                inbox.unread ? `${inbox.unread} ${inbox.unread > 1 ? "notifications non lues" : "notification non lue"}` : "Aucune nouvelle notification",
+                pending.length ? `${pending.length} ${pending.length > 1 ? "sujets" : "sujet"} à traiter` : "rien à traiter",
+              ].join(", ")}
               className="df-iconbtn df-bell"
               button={
                 <>
                   <Bell />
-                  {pending.length > 0 && <span className="df-bell__dot" />}
+                  {inbox.unread > 0 ? (
+                    <span className="df-bell__count">{inbox.unread > 99 ? "99+" : inbox.unread}</span>
+                  ) : (
+                    pending.length > 0 && <span className="df-bell__dot" />
+                  )}
                 </>
               }
             >
@@ -154,6 +168,33 @@ export default function AppShell({ user, children }: { user: CurrentUser; childr
                     <ChevronRight />
                   </Link>
                 ))
+              )}
+              <hr className="df-hr my-1" />
+              <div className="flex items-center justify-between gap-3 pr-2">
+                <p className="df-pop__title">Notifications</p>
+                {inbox.unread > 0 && (
+                  <button type="button" className="df-btn is--small is--ghost" onClick={inbox.readAll}>
+                    Marquer comme lu
+                  </button>
+                )}
+              </div>
+              {inbox.items.length === 0 ? (
+                <p className="df-small px-3 pb-3">Rien pour le moment. Les nouvelles arrivent ici en direct.</p>
+              ) : (
+                <div className="df-pop__scroll">
+                  {inbox.items.map((n) => (
+                    <Link key={n.id} href={notificationLink(n)} onClick={() => inbox.read(n)} className="df-pop__row" data-unread={!n.read}>
+                      <i className="df-pop__mark" style={{ background: n.level === "WARNING" ? "var(--df-coral)" : "var(--df-sky)" }} aria-hidden />
+                      <span>
+                        {n.message}
+                        <small>
+                          {timeAgo(n.createdAt)}
+                          {!n.read && ", non lue"}
+                        </small>
+                      </span>
+                    </Link>
+                  ))}
+                </div>
               )}
             </Popover>
             <Popover label="Mon compte" className="df-avatar is--me" button={initials(user.name)}>
@@ -180,7 +221,7 @@ export default function AppShell({ user, children }: { user: CurrentUser; childr
           </CatalogAccess.Provider>
         </main>
       </div>
-      <Toast toast={news && { kind: "info", text: news.label }} onClose={clearNews} />
+      {live ? <Toast toast={live} onClose={() => setLive(null)} /> : <Toast toast={news && { kind: "info", text: news.label }} onClose={clearNews} />}
     </div>
   );
 }

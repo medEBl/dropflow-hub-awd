@@ -1,5 +1,6 @@
 package com.dropflow.support.security;
 
+import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -41,6 +42,8 @@ public class SecurityConfig {
         }
 
         http.authorizeHttpRequests(auth -> auth
+                // End of a live stream: the caller was already checked when it connected
+                .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                 .requestMatchers(PUBLIC).permitAll()
                 .requestMatchers(HttpMethod.POST, TICKETS).hasAnyRole(MERCHANT, ADMIN)
                 .requestMatchers(HttpMethod.PUT, TICKETS + "/*/reply").hasAnyRole(SUPPORT, ADMIN)
@@ -48,6 +51,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.PUT, TICKETS + "/*").hasAnyRole(MERCHANT, ADMIN)
                 .requestMatchers(HttpMethod.DELETE, TICKETS + "/*").hasAnyRole(MERCHANT, ADMIN)
                 .requestMatchers(HttpMethod.GET, TICKETS, TICKETS + "/*").hasAnyRole(MERCHANT, SUPPORT, ADMIN)
+                // Every role: each caller only gets its own notifications
+                .requestMatchers("/api/support/notifications/**").authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/events", "/api/events/stats").hasRole(ADMIN)
                 .anyRequest().denyAll())
             .oauth2ResourceServer(oauth -> oauth

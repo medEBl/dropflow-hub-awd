@@ -2,6 +2,9 @@ package com.dropflow.support.security;
 
 import com.dropflow.support.event.EventController;
 import com.dropflow.support.event.EventLogService;
+import com.dropflow.support.notification.NotificationController;
+import com.dropflow.support.notification.NotificationService;
+import com.dropflow.support.notification.NotificationStream;
 import com.dropflow.support.ticket.TicketController;
 import com.dropflow.support.ticket.TicketService;
 import com.dropflow.support.ticket.dto.TicketResponse;
@@ -29,7 +32,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Who may call what, and what a bad request answers. No MongoDB and no RabbitMQ needed. */
-@WebMvcTest({TicketController.class, EventController.class})
+@WebMvcTest({TicketController.class, EventController.class, NotificationController.class})
 @Import({SecurityConfig.class, ProblemDetailsAuthHandlers.class})
 class ApiSecurityTest {
 
@@ -44,6 +47,15 @@ class ApiSecurityTest {
 
     @MockitoBean
     private EventLogService eventLogService;
+
+    @MockitoBean
+    private NotificationService notificationService;
+
+    @MockitoBean
+    private NotificationStream notificationStream;
+
+    @MockitoBean
+    private CurrentUser currentUser;
 
     @BeforeEach
     void setUp() {
@@ -77,12 +89,15 @@ class ApiSecurityTest {
         expect("GET", TICKETS + "/t1", null, 200, 200, 200, 403);
         expect("PUT", TICKETS + "/t1/reply", "{\"message\":\"ok\"}", 200, 200, 403, 403);
         expect("PUT", TICKETS + "/t1/close", null, 200, 200, 200, 403);
+        expect("GET", "/api/support/notifications", null, 200, 200, 200, 200);
+        expect("PUT", "/api/support/notifications/n1/read", null, 204, 204, 204, 204);
         expect("GET", "/api/events", null, 200, 403, 403, 403);
         expect("GET", "/api/events/stats", null, 200, 403, 403, 403);
     }
 
     @Test
     void withoutTokenTheAnswerIs401ProblemDetails() throws Exception {
+        mvc.perform(get("/api/support/notifications/stream")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/events"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
