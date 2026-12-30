@@ -28,7 +28,7 @@
 | 10 | Échec : retry 3× avec backoff puis dead-letter queue ; M1 indisponible → quarantaine + alerte | retry Spring AMQP (1 s, 2 s) → `QuarantineRecoverer` → `m2.webhooks.received.dlq` + `QUARANTINED` | `OrderImportServiceTest` ; test en direct (M1 arrêté) |
 | 11 | Synchronisation boutique | `POST /api/integrations/shops/{id}/sync` rejoue la quarantaine | test en direct : `QUARANTINED` → `IMPORTED` après retour de M1 |
 | 12 | Gateway, Eureka, Config Server | route `lb://integration-service` ; configuration `m2-integration-service.yml` | démo complète via `http://localhost:8080` |
-| 13 | M3 consomme l'import | à faire par M3 : `@RabbitListener` sur `m3.orders.imported`, idempotent par `eventId` | messages *Ready* visibles dans la console RabbitMQ tant que M3 ne consomme pas |
+| 13 | M3 consomme l'import | fait dans M3 : `OrderImportedConsumer` lit `m3.orders.imported` et crée la commande ; la même commande (plateforme + id externe) n'est jamais créée deux fois | `OrderImportedConsumerTest` ; la file est vide et a un consommateur dans la console RabbitMQ |
 
 ## 2. Contrats
 
@@ -58,12 +58,8 @@ Un e-commerçant ne voit que ses boutiques, leurs commandes et leurs journaux (*
 
 ## 3. Écarts et limites
 
-- **Vrai M1 non lancé sur le poste de développement** (pas de Docker) : le contrat M2 → M1 est vérifié par
-  `ProductStockClientContractTest` et, en démonstration sans Docker, par `demo/M1ContractSimulator.java`
-  (simulateur du seul `GET /api/products/sku/{sku}`). Avec Docker, utiliser le vrai M1.
-- **Keycloak** : realm `dropflow`, client confidentiel `m2-integration-service` (rôle `SERVICE`, grant `client_credentials`), à ajouter à l'export du realm quand Keycloak arrivera dans le dépôt.
-- **Broker de développement** (`Backend/infrastructure/dev-broker`) : accepte les arguments `x-dead-letter-*` sans
-  les appliquer ; M2 et M3 republient eux-mêmes vers leur DLQ, le comportement reste correct.
-- **M3** affiche la commande importée ; la création de la commande et l'appel de confirmation restent à faire
-  (`TODO M3` dans `ImportedOrderListener`).
+- **M1** : le projet complet utilise le vrai M1. Le contrat M2 → M1 est aussi vérifié par `ProductStockClientContractTest` ;
+  `demo/M1ContractSimulator.java` (simulateur du seul `GET /api/products/sku/{sku}`) ne sert que sans Docker.
+- **Keycloak** : client confidentiel `m2-integration-service` (rôle `SERVICE`, `client_credentials`), dans le realm exporté
+  `Backend/keycloak/dropflow-realm.json`.
 - **Outbox** : la publication suit la transaction base de données ; un outbox transactionnel garantirait l'envoi en cas de crash entre les deux.
