@@ -207,6 +207,7 @@ services:
     volumes:
       - ./Backend/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./Backend/monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - ./Backend/monitoring/finance-alerts.yml:/etc/prometheus/finance-alerts.yml:ro
 
   grafana:
     image: grafana/grafana:12.1.1
@@ -310,10 +311,11 @@ services:
     ports: ["8085:8085"]
     healthcheck:
       <<: *spring-health
-      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8085/actuator/health"]
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:9085/actuator/health"]
     environment:
       <<: *spring-env
       SERVER_PORT: 8085
+      MANAGEMENT_SERVER_PORT: 9085   # santé et chiffres de la finance : port non publié sur la machine
       SPRING_APPLICATION_NAME: transactions-service
       DATABASE_URL: jdbc:postgresql://m5-db:5432/dropflow_transactions
       DB_USERNAME: ${M5_DB_USER:-dropflow}

@@ -1,0 +1,33 @@
+# Alertes sur l'argent (M5), visibles aussi sur le tableau de bord « M5 - Finance ».
+# max() : si M5 tourne en plusieurs copies, toutes lisent la même base ; les additionner compterait l'argent deux fois.
+groups:
+  - name: finance
+    rules:
+      - alert: ComptesFaux
+        # ledger : chaque opération a autant de débit que de crédit. balances : les soldes correspondent au journal.
+        expr: max by (check) (dropflow_finance_gap_tnd) > 0
+        for: 30s
+        labels: { severity: critique, domaine: finance }
+        annotations:
+          summary: "Les comptes ne tombent pas juste : {{ $value }} TND d'écart ({{ $labels.check }})"
+
+      - alert: RetraitsADecider
+        expr: max(dropflow_finance_payouts{status="REQUESTED"}) >= 3
+        for: 30s
+        labels: { severity: attention, domaine: finance }
+        annotations:
+          summary: "{{ $value }} demandes de retrait attendent une décision"
+
+      - alert: RetraitTropAncien
+        expr: max(dropflow_finance_payouts_oldest_wait_seconds) > 48 * 3600
+        labels: { severity: attention, domaine: finance }
+        annotations:
+          summary: "Un marchand attend son argent depuis {{ $value | humanizeDuration }}"
+
+      - alert: FinanceSansChiffres
+        # M5 répond, mais ne lit plus sa base
+        expr: up{service="M5 Finance"} == 1 unless on (service) dropflow_finance_gap_tnd >= 0
+        for: 1m
+        labels: { severity: critique, domaine: finance }
+        annotations:
+          summary: "M5 ne lit plus sa base : les chiffres de la finance manquent"
