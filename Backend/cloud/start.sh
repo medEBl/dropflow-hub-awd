@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Met tout le projet en ligne sur une machine Linux avec Docker : KillerCoda, AWS EC2... Guide : Backend/cloud/README.md
-#   KillerCoda : bash Backend/cloud/start.sh
-#   Ailleurs   : PUBLIC_HOST=<adresse IP ou nom de la machine> bash Backend/cloud/start.sh
+# Met tout le projet en ligne sur une machine Linux avec Docker : GitHub Codespaces, KillerCoda, AWS... Guide : Backend/cloud/README.md
+#   Codespaces, KillerCoda : bash Backend/cloud/start.sh
+#   Ailleurs               : PUBLIC_HOST=<adresse IP ou nom de la machine> bash Backend/cloud/start.sh
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 generated=Backend/cloud/.generated
@@ -28,9 +28,10 @@ if [ "$(printf '2.24.0\n%s\n' "${version:-0}" | sort -V | head -1)" != 2.24.0 ];
 fi
 
 say "2/5 Les adresses publiques"
-# KillerCoda donne une adresse HTTPS par port, écrite dans ce fichier avec le mot PORT à remplacer
+# Codespaces et KillerCoda donnent une adresse HTTPS par port. KillerCoda l'écrit dans un fichier, avec le mot PORT à remplacer
 address() {
-  if [ -f /etc/killercoda/host ]; then sed "s/PORT/$1/g" /etc/killercoda/host | tr -d '[:space:]'
+  if [ -n "${CODESPACE_NAME:-}" ]; then echo "https://$CODESPACE_NAME-$1.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:-app.github.dev}"
+  elif [ -f /etc/killercoda/host ]; then sed "s/PORT/$1/g" /etc/killercoda/host | tr -d '[:space:]'
   else echo "http://${PUBLIC_HOST:?donner PUBLIC_HOST, l adresse publique de la machine}:$1"; fi
 }
 export SITE_URL=${SITE_URL:-$(address 3000)}
@@ -72,6 +73,20 @@ up m3-order-service m4-logistics-service
 up transaction-service echanges-service
 up m7-support-service site
 
+# Codespaces garde chaque port privé au départ. Keycloak doit être public : le site et le navigateur l'appellent par son adresse publique
+if [ -n "${CODESPACE_NAME:-}" ]; then
+  gh codespace ports visibility 3000:public 8080:public 8180:public 8761:public -c "$CODESPACE_NAME" > /dev/null 2>&1 || true
+  asked=
+  for port in 3000/ 8080/swagger-ui/index.html 8180/realms/dropflow; do
+    # 200 exactement : un port encore privé répond par une redirection vers la connexion GitHub
+    until [ "$(curl -s -m 10 -o /dev/null -w '%{http_code}' "$(address "${port%%/*}")/${port#*/}")" = 200 ]; do
+      [ -n "$asked" ] || printf '\n\033[1;33mA FAIRE : onglet PORTS, clic droit sur 3000, 8080, 8180 et 8761 > Port Visibility > Public.\033[0m\nLa suite reprend toute seule.\n'
+      asked=oui
+      sleep 5
+    done
+  done
+fi
+
 say "5/5 Vérifier et ajouter les données d'exemple"
 SUPERVISION=non bash .github/scripts/smoke-test.sh
 docker compose exec -T -e GATEWAY_URL=http://api-gateway:8080 -e KEYCLOAK_URL=http://keycloak:8080 site \
@@ -80,4 +95,4 @@ docker compose exec -T -e GATEWAY_URL=http://api-gateway:8080 -e KEYCLOAK_URL=ht
 
 say "DropFlow est en ligne"
 printf 'Site      %s\nAPI       %s/swagger-ui.html\nEureka    %s\nComptes   admin1, merchant1, agent1, logistic1, finance1, support1, supplier1 (mot de passe = nom)\n' \
-  "$SITE_URL" "$GATEWAY_PUBLIC_URL" "$([ -f /etc/killercoda/host ] && address 8761 || echo "http://${PUBLIC_HOST:-localhost}:8761")"
+  "$SITE_URL" "$GATEWAY_PUBLIC_URL" "$(address 8761)"

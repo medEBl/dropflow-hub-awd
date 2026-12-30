@@ -1,0 +1,13 @@
+// GitHub Codespaces : la machine qui met DropFlow en ligne. Guide : Backend/cloud/README.md
+{
+  "name": "DropFlow Hub dans le cloud",
+  "image": "mcr.microsoft.com/devcontainers/universal:linux", // l'image habituelle de Codespaces : Docker et gh déjà dedans
+  "hostRequirements": { "cpus": 4, "memory": "16gb" },
+  "forwardPorts": [3000, 8080, 8180, 8761],
+  "portsAttributes": {
+    "3000": { "label": "Site", "onAutoForward": "silent" },
+    "8080": { "label": "Gateway", "onAutoForward": "silent" },
+    "8180": { "label": "Keycloak", "onAutoForward": "silent" },
+    "8761": { "label": "Eureka", "onAutoForward": "silent" }
+  }
+}

@@ -1,4 +1,4 @@
-# Version cloud (KillerCoda, AWS...), ajoutée à docker-compose.yml par start.sh. Trois différences avec le PC :
+# Version cloud (GitHub Codespaces, AWS...), ajoutée à docker-compose.yml par start.sh. Trois différences avec le PC :
 #   1. les images viennent de ghcr.io, déjà construites et testées par GitHub Actions ;
 #   2. moins de mémoire par programme, pour tenir dans une machine de 4 Go ;
 #   3. seuls le site, la Gateway, Keycloak et Eureka sont ouverts : les bases ne le sont pas.
