@@ -112,7 +112,9 @@ jobs:
       - name: Les fichiers Kubernetes s'assemblent
         run: kubectl kustomize Backend > /dev/null
       - name: Construire les images
-        run: docker compose build
+        run: |
+          docker compose build
+          docker build -t dropflow-site Frontend      # le site, publié pour le cloud (Backend/cloud)
       - name: Démarrer et attendre que tout réponde
         run: docker compose --profile monitoring up -d --wait --wait-timeout 600
       - name: Vérifier la Gateway, les connexions, les droits et la supervision

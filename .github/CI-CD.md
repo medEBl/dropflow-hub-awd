@@ -5,7 +5,7 @@ Résultats : onglet **Actions** du dépôt. Pour lancer à la main : Actions →
 
 ```
 Tests de 8 projets Java ─┐
-                         ├─→ Projet complet : construire, démarrer, vérifier ─→ Publier les 10 images
+                         ├─→ Projet complet : construire, démarrer, vérifier ─→ Publier les 11 images
 Site : types, tests ─────┘
 ```
 

@@ -3,6 +3,7 @@ import { Auth } from "@auth/core";
 import type { Session } from "next-auth";
 import type { NextResponse } from "next/server";
 import { authConfig } from "@/auth";
+import { siteUrl } from "@/lib/server/site-url";
 
 export interface ServerAuthContext {
   session: Session | null;
@@ -28,7 +29,7 @@ export async function getServerAuthContext(request: Request): Promise<ServerAuth
     if (value) headers.set(name, value);
   }
 
-  const sessionRequest = new Request(new URL("/api/auth/session", request.url), {
+  const sessionRequest = new Request(new URL("/api/auth/session", siteUrl(request)), {
     method: "GET",
     headers,
   });

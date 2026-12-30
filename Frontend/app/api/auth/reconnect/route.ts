@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { signIn } from "@/auth";
+import { siteUrl } from "@/lib/server/site-url";
 
 /**
  * Départ vers la page de connexion, puis retour sur `returnTo`.
@@ -22,6 +23,6 @@ export async function GET(request: Request) {
     return NextResponse.redirect(url);
   } catch (error) {
     console.error(error);
-    return NextResponse.redirect(new URL("/login?error=unavailable", request.url));
+    return NextResponse.redirect(new URL("/login?error=unavailable", siteUrl(request)));
   }
 }

@@ -37,3 +37,6 @@ Thumbs.db
 
 # ===== Démonstrations locales =====
 **/demo/logs/
+
+# ===== Déploiement cloud : adresses et secrets fabriqués par start.sh =====
+Backend/cloud/.generated/

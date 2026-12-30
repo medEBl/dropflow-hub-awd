@@ -1,0 +1,140 @@
+# Version cloud (KillerCoda, AWS...), ajoutée à docker-compose.yml par start.sh. Trois différences avec le PC :
+#   1. les images viennent de ghcr.io, déjà construites et testées par GitHub Actions ;
+#   2. moins de mémoire par programme, pour tenir dans une machine de 4 Go ;
+#   3. seuls le site, la Gateway, Keycloak et Eureka sont ouverts : les bases ne le sont pas.
+
+x-java: &java -Xms32m -Xmx160m -Xss512k -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=64m
+# Machine lente : laisser 10 minutes à un service avant de le déclarer en panne
+x-slow: &slow { start_period: 600s }
+
+services:
+  eureka-server:
+    image: ${REGISTRY}/eureka-server:${IMAGE_TAG}
+    build: !reset null
+    environment: { JAVA_OPTS: *java, MALLOC_ARENA_MAX: "2" }
+    healthcheck: *slow
+
+  config-server:
+    image: ${REGISTRY}/config-server:${IMAGE_TAG}
+    build: !reset null
+    ports: !reset []
+    environment: { JAVA_OPTS: *java, MALLOC_ARENA_MAX: "2" }
+    healthcheck: *slow
+
+  api-gateway:
+    image: ${REGISTRY}/api-gateway:${IMAGE_TAG}
+    build: !reset null
+    environment: { JAVA_OPTS: *java, MALLOC_ARENA_MAX: "2" }
+    healthcheck: *slow
+
+  m1-product-service:
+    image: ${REGISTRY}/m1-product-service:${IMAGE_TAG}
+    build: !reset null
+    ports: !reset []
+    environment: { JAVA_OPTS: *java, MALLOC_ARENA_MAX: "2", DROPFLOW_SECURITY_TOKEN_URL: "${KEYCLOAK_URL}/realms/dropflow/protocol/openid-connect/token" }
+    healthcheck: *slow
+
+  m2-integration-service:
+    image: ${REGISTRY}/m2-integration-service:${IMAGE_TAG}
+    build: !reset null
+    ports: !reset []
+    environment: { JAVA_OPTS: *java, MALLOC_ARENA_MAX: "2", DROPFLOW_SECURITY_TOKEN_URL: "${KEYCLOAK_URL}/realms/dropflow/protocol/openid-connect/token" }
+    healthcheck: *slow
+
+  m3-order-service:
+    image: ${REGISTRY}/m3-order-service:${IMAGE_TAG}
+    build: !reset null
+    ports: !reset []
+    environment: { JAVA_OPTS: *java, MALLOC_ARENA_MAX: "2", DROPFLOW_SECURITY_TOKEN_URL: "${KEYCLOAK_URL}/realms/dropflow/protocol/openid-connect/token" }
+    healthcheck: *slow
+
+  m4-logistics-service:
+    image: ${REGISTRY}/m4-logistics-service:${IMAGE_TAG}
+    build: !reset null
+    ports: !reset []
+    environment: { JAVA_OPTS: *java, MALLOC_ARENA_MAX: "2", DROPFLOW_SECURITY_TOKEN_URL: "${KEYCLOAK_URL}/realms/dropflow/protocol/openid-connect/token" }
+    healthcheck: *slow
+
+  transaction-service:
+    image: ${REGISTRY}/transaction-service:${IMAGE_TAG}
+    build: !reset null
+    ports: !reset []
+    environment: { JAVA_OPTS: *java, MALLOC_ARENA_MAX: "2", DROPFLOW_SECURITY_TOKEN_URL: "${KEYCLOAK_URL}/realms/dropflow/protocol/openid-connect/token" }
+    healthcheck: *slow
+
+  echanges-service:
+    image: ${REGISTRY}/echanges-service:${IMAGE_TAG}
+    build: !reset null
+    ports: !reset []
+    environment: { JAVA_OPTS: *java, MALLOC_ARENA_MAX: "2", DROPFLOW_SECURITY_TOKEN_URL: "${KEYCLOAK_URL}/realms/dropflow/protocol/openid-connect/token" }
+    healthcheck: *slow
+
+  m7-support-service:
+    image: ${REGISTRY}/m7-support-service:${IMAGE_TAG}
+    build: !reset null
+    ports: !reset []
+    environment: { JAVA_OPTS: *java, MALLOC_ARENA_MAX: "2", DROPFLOW_SECURITY_TOKEN_URL: "${KEYCLOAK_URL}/realms/dropflow/protocol/openid-connect/token" }
+    healthcheck: *slow
+
+  # ------------------------------------------------------------------ le site
+  site:
+    image: ${REGISTRY}/site:${IMAGE_TAG}
+    ports: ["3000:3000"]
+    environment:
+      AUTH_URL: ${SITE_URL}
+      AUTH_SECRET: ${AUTH_SECRET}
+      AUTH_TRUST_HOST: "true"
+      AUTH_KEYCLOAK_ID: dropflow-web
+      AUTH_KEYCLOAK_SECRET: ${WEB_CLIENT_SECRET}
+      AUTH_KEYCLOAK_ISSUER: ${KEYCLOAK_URL}/realms/dropflow
+      GATEWAY_URL: http://api-gateway:8080
+    depends_on:
+      api-gateway: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+
+  # ------------------------------------------------------------------ comptes, messages, bases
+  keycloak:
+    environment:
+      KC_HOSTNAME: ${KEYCLOAK_URL}
+      KC_PROXY_HEADERS: xforwarded       # le HTTPS est fait par le cloud, devant Keycloak
+      JAVA_OPTS_KC_HEAP: -Xms64m -Xmx256m
+    volumes: !override
+      - ./Backend/cloud/.generated/dropflow-realm.json:/opt/keycloak/data/import/dropflow-realm.json:ro
+      - ./Backend/keycloak/themes/dropflow:/opt/keycloak/themes/dropflow:ro
+    healthcheck: *slow
+
+  rabbitmq:
+    ports: !reset []
+    healthcheck: *slow
+
+  m1-db:
+    command: ["mongod", "--auth", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.25"]
+    ports: !reset []
+    healthcheck: *slow
+
+  m7-db:
+    command: ["mongod", "--auth", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.25"]
+    ports: !reset []
+    healthcheck: *slow
+
+  m2-db:
+    ports: !reset []
+    healthcheck: *slow
+
+  m4-db:
+    ports: !reset []
+    healthcheck: *slow
+
+  m5-db:
+    ports: !reset []
+    healthcheck: *slow
+
+  m3-db:
+    command: ["mysqld", "--performance-schema=OFF", "--innodb-buffer-pool-size=32M", "--skip-log-bin"]
+    ports: !reset []
+    healthcheck: *slow
+
+  m6-db:
+    command: ["mysqld", "--performance-schema=OFF", "--innodb-buffer-pool-size=32M", "--skip-log-bin"]
+    ports: !reset []
+    healthcheck: *slow

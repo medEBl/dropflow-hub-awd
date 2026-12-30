@@ -1,0 +1,12 @@
+{
+  "title": "DropFlow Hub dans le cloud",
+  "description": "Met en ligne tout le projet : 7 microservices, Gateway, Eureka, Keycloak, RabbitMQ, 7 bases et le site",
+  "details": {
+    "intro": {
+      "text": "intro.md"
+    }
+  },
+  "backend": {
+    "imageid": "ubuntu-4GB"
+  }
+}
