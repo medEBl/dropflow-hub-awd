@@ -13,7 +13,8 @@ avec 4 processeurs. Au-delà, elle s'arrête : rien n'est facturé sans carte en
 1. Sur la page du dépôt, choisir la branche `develop`, puis *Code → Codespaces → Create codespace on develop*.
 2. Dans le terminal qui s'ouvre : `bash Backend/cloud/start.sh`
 3. Si le script le demande, rendre les ports publics : onglet *Ports*, clic droit sur 3000, 8080, 8180 et 8761,
-   *Port Visibility → Public*. Il reprend tout seul.
+   *Port Visibility → Public*. Il reprend tout seul. S'il reste bloqué alors que tout est public, le lien d'un port est cassé côté
+   GitHub (vu une fois sur 8180, erreur 404) : retirer ce port avec la croix, le rajouter avec *Add Port*, puis le rendre public.
 
 À la fin, le terminal affiche les adresses. Au premier passage, GitHub montre une page d'avertissement : cliquer sur *Continue*.
 

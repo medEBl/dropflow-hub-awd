@@ -80,7 +80,7 @@ if [ -n "${CODESPACE_NAME:-}" ]; then
   for port in 3000/ 8080/swagger-ui/index.html 8180/realms/dropflow; do
     # 200 exactement : un port encore privé répond par une redirection vers la connexion GitHub
     until [ "$(curl -s -m 10 -o /dev/null -w '%{http_code}' "$(address "${port%%/*}")/${port#*/}")" = 200 ]; do
-      [ -n "$asked" ] || printf '\n\033[1;33mA FAIRE : onglet PORTS, clic droit sur 3000, 8080, 8180 et 8761 > Port Visibility > Public.\033[0m\nLa suite reprend toute seule.\n'
+      [ -n "$asked" ] || printf '\n\033[1;33mA FAIRE : onglet PORTS, clic droit sur 3000, 8080, 8180 et 8761 > Port Visibility > Public.\033[0m\nDéjà Public et toujours bloqué ? Retirer le port avec la croix, le rajouter avec Add Port, puis Public.\nLa suite reprend toute seule.\n'
       asked=oui
       sleep 5
     done
