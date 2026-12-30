@@ -1,0 +1,42 @@
+# M3 : commandes et centre d'appels
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: m3-order-service
+  labels: { type: spring }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: m3-order-service }
+  template:
+    metadata:
+      labels: { app: m3-order-service }
+    spec:
+      initContainers:
+        - name: wait
+          env:
+            - { name: WAIT_FOR, value: "m3-db:3306 eureka-server:8761 rabbitmq:5672 keycloak:8180" }
+      containers:
+        - name: app
+          image: ghcr.io/medebl/dropflow-hub-awd/m3-order-service:develop
+          ports:
+            - { name: health, containerPort: 8083 }
+          env:
+            - { name: EUREKA_ENABLED, value: "true" }
+            - { name: MYSQL_HOST, value: "m3-db" }
+            - { name: MYSQL_PORT, value: "3306" }
+            - { name: MYSQL_USER, value: "root" }
+            - name: MYSQL_PASSWORD
+              valueFrom: { secretKeyRef: { name: dropflow-secrets, key: M3_DB_PASSWORD } }
+            - { name: M1_URL, value: "" }
+            - name: CLIENT_SECRET
+              valueFrom: { secretKeyRef: { name: dropflow-secrets, key: M3_SERVICE_SECRET } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: m3-order-service
+spec:
+  selector: { app: m3-order-service }
+  ports:
+    - { name: http, port: 8083, targetPort: health }

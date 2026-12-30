@@ -1,0 +1,42 @@
+# M5 : argent, portefeuilles et retraits
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: transaction-service
+  labels: { type: spring }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: transaction-service }
+  template:
+    metadata:
+      labels: { app: transaction-service }
+    spec:
+      initContainers:
+        - name: wait
+          env:
+            - { name: WAIT_FOR, value: "m5-db:5432 config-server:8888 rabbitmq:5672 keycloak:8180" }
+      containers:
+        - name: app
+          image: ghcr.io/medebl/dropflow-hub-awd/transaction-service:develop
+          ports:
+            - { name: health, containerPort: 8085 }
+          env:
+            - { name: SERVER_PORT, value: "8085" }
+            - { name: SPRING_APPLICATION_NAME, value: "transactions-service" }
+            - { name: DATABASE_URL, value: "jdbc:postgresql://m5-db:5432/dropflow_transactions" }
+            - { name: DB_USERNAME, value: "dropflow" }
+            - name: DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: dropflow-secrets, key: M5_DB_PASSWORD } }
+            - { name: EUREKA_CLIENT_ENABLED, value: "true" }
+            - name: CLIENT_SECRET
+              valueFrom: { secretKeyRef: { name: dropflow-secrets, key: M5_SERVICE_SECRET } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: transaction-service
+spec:
+  selector: { app: transaction-service }
+  ports:
+    - { name: http, port: 8085, targetPort: health }

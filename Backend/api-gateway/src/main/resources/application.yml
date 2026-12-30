@@ -5,9 +5,23 @@ spring:
   application:
     name: api-gateway
   cloud:
+    loadbalancer:
+      cache:
+        ttl: 5s   # une copie ajoutée ou arrêtée est prise en compte vite (35 s par défaut)
     gateway:
       server:
         webflux:
+          httpclient:
+            connect-timeout: 2000
+          default-filters:
+            # Lecture vers une copie qui vient de s'arrêter : réessayer sur une autre. Seulement si la connexion a échoué,
+            # jamais après une réponse du service
+            - name: Retry
+              args:
+                retries: 2
+                methods: GET
+                series: []
+                exceptions: java.net.ConnectException, java.net.NoRouteToHostException
           discovery:
             locator:
               enabled: true

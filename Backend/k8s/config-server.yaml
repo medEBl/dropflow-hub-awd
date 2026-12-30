@@ -1,0 +1,34 @@
+# Config Server : les réglages de tous les services
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: config-server
+  labels: { type: spring }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: config-server }
+  template:
+    metadata:
+      labels: { app: config-server }
+    spec:
+      initContainers:
+        - name: wait
+          env:
+            - { name: WAIT_FOR, value: "eureka-server:8761" }
+      containers:
+        - name: app
+          image: ghcr.io/medebl/dropflow-hub-awd/config-server:develop
+          ports:
+            - { name: health, containerPort: 8888 }
+          env:
+            - { name: JAVA_OPTS, value: "-Xms64m -Xmx192m" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: config-server
+spec:
+  selector: { app: config-server }
+  ports:
+    - { name: http, port: 8888, targetPort: health }

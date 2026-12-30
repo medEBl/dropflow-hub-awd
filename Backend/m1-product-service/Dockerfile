@@ -11,4 +11,5 @@ WORKDIR /app
 COPY --from=build /app/target/*.jar app.jar
 ENV JAVA_OPTS="-Xms128m -Xmx256m"
 EXPOSE 8081
-ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar app.jar"]
+# exec : Java reçoit le signal d'arrêt, finit ses requêtes et se retire d'Eureka
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]

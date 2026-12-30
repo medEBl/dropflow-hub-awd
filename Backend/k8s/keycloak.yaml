@@ -1,0 +1,67 @@
+# Keycloak : comptes et rôles. Pas de disque : chaque démarrage repart de keycloak/dropflow-realm.json.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keycloak
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: keycloak }
+  template:
+    metadata:
+      labels: { app: keycloak }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: keycloak
+          image: quay.io/keycloak/keycloak:26.4
+          args: ["start-dev", "--import-realm"]
+          ports:
+            - { name: http, containerPort: 8080 }
+            - { name: health, containerPort: 9000 }
+          env:
+            - { name: KC_BOOTSTRAP_ADMIN_USERNAME, value: admin }
+            - name: KC_BOOTSTRAP_ADMIN_PASSWORD
+              valueFrom: { secretKeyRef: { name: dropflow-secrets, key: KEYCLOAK_ADMIN_PASSWORD } }
+            # Les jetons portent toujours cette adresse, celle que voit le navigateur
+            - { name: KC_HOSTNAME, value: "http://localhost:8180" }
+            - { name: KC_HOSTNAME_BACKCHANNEL_DYNAMIC, value: "true" }
+            - { name: KC_HEALTH_ENABLED, value: "true" }
+          startupProbe:
+            httpGet: { path: /health/ready, port: health }
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /health/ready, port: health }
+            periodSeconds: 10
+            timeoutSeconds: 3
+          resources:
+            requests: { cpu: 100m, memory: 500Mi }
+            limits: { memory: 1Gi }
+          volumeMounts:
+            - { name: realm, mountPath: /opt/keycloak/data/import }
+            - { name: theme, mountPath: /opt/keycloak/themes/dropflow/login }   # page de connexion aux couleurs du site
+      volumes:
+        - name: realm
+          configMap: { name: keycloak-realm }
+        - name: theme
+          configMap:
+            name: keycloak-theme
+            items:
+              - { key: theme.properties, path: theme.properties }
+              - { key: template.ftl, path: template.ftl }
+              - { key: messages_fr.properties, path: messages/messages_fr.properties }
+              - { key: login.css, path: resources/css/login.css }
+              - { key: bricolage-grotesque.woff2, path: resources/fonts/bricolage-grotesque.woff2 }
+              - { key: manrope.woff2, path: resources/fonts/manrope.woff2 }
+              - { key: icon.svg, path: resources/img/icon.svg }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak
+spec:
+  type: LoadBalancer                  # joignable depuis le PC : http://localhost:8180
+  selector: { app: keycloak }
+  ports:
+    - { name: http, port: 8180, targetPort: http }

@@ -1,0 +1,41 @@
+# M6 : échanges et retours
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: echanges-service
+  labels: { type: spring }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: echanges-service }
+  template:
+    metadata:
+      labels: { app: echanges-service }
+    spec:
+      initContainers:
+        - name: wait
+          env:
+            - { name: WAIT_FOR, value: "m6-db:3306 config-server:8888 rabbitmq:5672 keycloak:8180" }
+      containers:
+        - name: app
+          image: ghcr.io/medebl/dropflow-hub-awd/echanges-service:develop
+          ports:
+            - { name: health, containerPort: 8086 }
+          env:
+            - { name: DB_URL, value: "jdbc:mysql://m6-db:3306/dropflow_echanges?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC" }
+            - { name: DB_USER, value: "root" }
+            - name: DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: dropflow-secrets, key: M6_DB_PASSWORD } }
+            - { name: DB_DIALECT, value: "org.hibernate.dialect.MySQLDialect" }
+            - { name: DB_PRODUCT, value: "MySQL" }
+            - { name: DB_MAJOR, value: "8" }
+            - { name: DB_MINOR, value: "0" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: echanges-service
+spec:
+  selector: { app: echanges-service }
+  ports:
+    - { name: http, port: 8086, targetPort: health }

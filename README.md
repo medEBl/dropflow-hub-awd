@@ -41,6 +41,8 @@ docker compose --profile monitoring up -d
 
 Every call goes through the Gateway (http://localhost:8080) with a Keycloak token.
 
+On Kubernetes: `kubectl apply -k Backend` ([guide](Backend/k8s/README.md)).
+
 Every push is tested, started as a whole and published by GitHub Actions: [guide](.github/CI-CD.md).
 
 API documentation of the 7 microservices on one page: http://localhost:8080/swagger-ui.html (choose the service at the top right,

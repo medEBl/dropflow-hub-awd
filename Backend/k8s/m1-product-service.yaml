@@ -1,0 +1,36 @@
+# M1 : produits et stock
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: m1-product-service
+  labels: { type: spring }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: m1-product-service }
+  template:
+    metadata:
+      labels: { app: m1-product-service }
+    spec:
+      initContainers:
+        - name: wait
+          env:
+            - { name: WAIT_FOR, value: "m1-db:27017 config-server:8888 rabbitmq:5672 keycloak:8180" }
+      containers:
+        - name: app
+          image: ghcr.io/medebl/dropflow-hub-awd/m1-product-service:develop
+          ports:
+            - { name: health, containerPort: 8081 }
+          env:
+            - name: M1_DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: dropflow-secrets, key: M1_DB_PASSWORD } }
+            - { name: M1_MONGO_URI, value: "mongodb://m1:$(M1_DB_PASSWORD)@m1-db:27017/m1_product_db?authSource=admin" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: m1-product-service
+spec:
+  selector: { app: m1-product-service }
+  ports:
+    - { name: http, port: 8081, targetPort: health }

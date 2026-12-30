@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Vérifie le projet démarré avec « docker compose --profile monitoring up -d ». Lecture seule : ne crée et ne supprime rien.
 # Utilisable aussi sur son PC (Git Bash) : bash .github/scripts/smoke-test.sh
+# Sur Kubernetes, sans Prometheus ni Grafana : SUPERVISION=non bash .github/scripts/smoke-test.sh
 set -u
 GATEWAY=http://localhost:8080
 KEYCLOAK=http://localhost:8180/realms/dropflow/protocol/openid-connect/token
@@ -53,9 +54,11 @@ LIST
 
 check "Un fournisseur ne lit pas les commandes" 403 get_as "$supplier" /api/orders
 check "Pages techniques fermées à travers la Gateway" 404 status "$GATEWAY/support-service/actuator/health"
-check "Prometheus reçoit les chiffres des 11 programmes" 11 prometheus_up
-check "Prometheus : aucun programme arrêté" 0 prometheus_down
-check "Grafana répond" 200 status http://localhost:3001/api/health
+if [ "${SUPERVISION:-oui}" = oui ]; then
+  check "Prometheus reçoit les chiffres des 11 programmes" 11 prometheus_up
+  check "Prometheus : aucun programme arrêté" 0 prometheus_down
+  check "Grafana répond" 200 status http://localhost:3001/api/health
+fi
 
 [ "$failed" = 0 ] && echo "Tout fonctionne." || echo "Au moins une vérification a échoué."
 exit "$failed"

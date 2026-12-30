@@ -1,0 +1,46 @@
+# Ajouté par kustomization.yaml à chaque Deployment qui porte le label « type: spring ».
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: any
+spec:
+  template:
+    spec:
+      # Sans cette ligne, Kubernetes crée des variables comme RABBITMQ_PORT=tcp://... que Spring prendrait pour les siennes
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 45   # le temps de finir les requêtes en cours
+      initContainers:
+        # Attendre que les programmes de WAIT_FOR soient prêts : l'équivalent de « depends_on » dans docker-compose.yml
+        - name: wait
+          image: busybox:1.37
+          command:
+            - sh
+            - -c
+            - 'for target in $WAIT_FOR; do until nc -z -w 2 "${target%:*}" "${target#*:}"; do echo "waiting for $target"; sleep 2; done; done'
+      containers:
+        - name: app
+          imagePullPolicy: Always        # « develop » change à chaque publication
+          envFrom:
+            - configMapRef:
+                name: spring-env
+          env:
+            - name: RABBITMQ_PASSWORD
+              valueFrom: { secretKeyRef: { name: dropflow-secrets, key: RABBITMQ_PASSWORD } }
+          resources:
+            requests: { cpu: 50m, memory: 300Mi }
+            limits: { memory: 640Mi }
+          # Démarrage : jusqu'à 5 minutes
+          startupProbe:
+            httpGet: { path: /actuator/health/readiness, port: health }
+            periodSeconds: 5
+            failureThreshold: 60
+          # Prêt : sinon Kubernetes ne lui envoie plus de requêtes
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: health }
+            periodSeconds: 10
+            timeoutSeconds: 3
+          # Vivant : sinon Kubernetes le redémarre
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: health }
+            periodSeconds: 15
+            timeoutSeconds: 3

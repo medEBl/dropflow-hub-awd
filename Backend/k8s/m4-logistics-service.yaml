@@ -1,0 +1,37 @@
+# M4 : colis et livraison
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: m4-logistics-service
+  labels: { type: spring }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: m4-logistics-service }
+  template:
+    metadata:
+      labels: { app: m4-logistics-service }
+    spec:
+      initContainers:
+        - name: wait
+          env:
+            - { name: WAIT_FOR, value: "m4-db:5432 config-server:8888 rabbitmq:5672 keycloak:8180" }
+      containers:
+        - name: app
+          image: ghcr.io/medebl/dropflow-hub-awd/m4-logistics-service:develop
+          ports:
+            - { name: health, containerPort: 8084 }
+          env:
+            - { name: DB_URL, value: "jdbc:postgresql://m4-db:5432/logistics_db" }
+            - { name: DB_USER, value: "dropflow" }
+            - name: DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: dropflow-secrets, key: M4_DB_PASSWORD } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: m4-logistics-service
+spec:
+  selector: { app: m4-logistics-service }
+  ports:
+    - { name: http, port: 8084, targetPort: health }

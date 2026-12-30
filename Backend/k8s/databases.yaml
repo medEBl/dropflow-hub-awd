@@ -1,0 +1,346 @@
+# Une base par microservice : aucun service ne lit la base d'un autre. Chaque base garde ses données sur son propre disque (PVC).
+---
+# M1 : MongoDB
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: m1-db
+spec:
+  serviceName: m1-db
+  replicas: 1
+  selector:
+    matchLabels: { app: m1-db }
+  template:
+    metadata:
+      labels: { app: m1-db }
+    spec:
+      containers:
+        - name: db
+          image: mongo:7.0
+          args: ["--wiredTigerCacheSizeGB", "0.25"]
+          ports:
+            - { containerPort: 27017 }
+          env:
+            - { name: MONGO_INITDB_ROOT_USERNAME, value: "m1" }
+            - name: MONGO_INITDB_ROOT_PASSWORD
+              valueFrom: { secretKeyRef: { name: dropflow-secrets, key: M1_DB_PASSWORD } }
+            - { name: MONGO_INITDB_DATABASE, value: "m1_product_db" }
+          readinessProbe:
+            exec: { command: ["sh", "-c", 'mongosh --quiet --host "$(hostname)" --eval "db.runCommand({ ping: 1 }).ok"'] }
+            periodSeconds: 10
+            timeoutSeconds: 10
+            failureThreshold: 30
+          resources:
+            requests: { cpu: 50m, memory: 200Mi }
+          volumeMounts:
+            - { name: data, mountPath: /data/db }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 1Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: m1-db
+spec:
+  selector: { app: m1-db }
+  ports:
+    - { port: 27017 }
+---
+# M2 : PostgreSQL
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: m2-db
+spec:
+  serviceName: m2-db
+  replicas: 1
+  selector:
+    matchLabels: { app: m2-db }
+  template:
+    metadata:
+      labels: { app: m2-db }
+    spec:
+      containers:
+        - name: db
+          image: postgres:16-alpine
+          ports:
+            - { containerPort: 5432 }
+          env:
+            - { name: POSTGRES_DB, value: "m2_integration_db" }
+            - { name: POSTGRES_USER, value: "dropflow" }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: dropflow-secrets, key: M2_DB_PASSWORD } }
+            - { name: PGDATA, value: "/var/lib/postgresql/data/pgdata" }
+          readinessProbe:
+            exec: { command: ["sh", "-c", 'pg_isready -h 127.0.0.1 -U dropflow -d m2_integration_db'] }
+            periodSeconds: 10
+            timeoutSeconds: 10
+            failureThreshold: 30
+          resources:
+            requests: { cpu: 50m, memory: 60Mi }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql/data }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 1Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: m2-db
+spec:
+  selector: { app: m2-db }
+  ports:
+    - { port: 5432 }
+---
+# M3 : MySQL
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: m3-db
+spec:
+  serviceName: m3-db
+  replicas: 1
+  selector:
+    matchLabels: { app: m3-db }
+  template:
+    metadata:
+      labels: { app: m3-db }
+    spec:
+      containers:
+        - name: db
+          image: mysql:8.0
+          args: ["--performance-schema=OFF"]     # moitié moins de mémoire
+          ports:
+            - { containerPort: 3306 }
+          env:
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom: { secretKeyRef: { name: dropflow-secrets, key: M3_DB_PASSWORD } }
+            - { name: MYSQL_DATABASE, value: "m3_orders_db" }
+          readinessProbe:
+            exec: { command: ["sh", "-c", 'mysqladmin ping -h 127.0.0.1 -p"$MYSQL_ROOT_PASSWORD"'] }
+            periodSeconds: 10
+            timeoutSeconds: 10
+            failureThreshold: 30
+          resources:
+            requests: { cpu: 50m, memory: 250Mi }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/mysql }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 1Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: m3-db
+spec:
+  selector: { app: m3-db }
+  ports:
+    - { port: 3306 }
+---
+# M4 : PostgreSQL
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: m4-db
+spec:
+  serviceName: m4-db
+  replicas: 1
+  selector:
+    matchLabels: { app: m4-db }
+  template:
+    metadata:
+      labels: { app: m4-db }
+    spec:
+      containers:
+        - name: db
+          image: postgres:16-alpine
+          ports:
+            - { containerPort: 5432 }
+          env:
+            - { name: POSTGRES_DB, value: "logistics_db" }
+            - { name: POSTGRES_USER, value: "dropflow" }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: dropflow-secrets, key: M4_DB_PASSWORD } }
+            - { name: PGDATA, value: "/var/lib/postgresql/data/pgdata" }
+          readinessProbe:
+            exec: { command: ["sh", "-c", 'pg_isready -h 127.0.0.1 -U dropflow -d logistics_db'] }
+            periodSeconds: 10
+            timeoutSeconds: 10
+            failureThreshold: 30
+          resources:
+            requests: { cpu: 50m, memory: 60Mi }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql/data }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 1Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: m4-db
+spec:
+  selector: { app: m4-db }
+  ports:
+    - { port: 5432 }
+---
+# M5 : PostgreSQL
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: m5-db
+spec:
+  serviceName: m5-db
+  replicas: 1
+  selector:
+    matchLabels: { app: m5-db }
+  template:
+    metadata:
+      labels: { app: m5-db }
+    spec:
+      containers:
+        - name: db
+          image: postgres:16-alpine
+          ports:
+            - { containerPort: 5432 }
+          env:
+            - { name: POSTGRES_DB, value: "dropflow_transactions" }
+            - { name: POSTGRES_USER, value: "dropflow" }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: dropflow-secrets, key: M5_DB_PASSWORD } }
+            - { name: PGDATA, value: "/var/lib/postgresql/data/pgdata" }
+          readinessProbe:
+            exec: { command: ["sh", "-c", 'pg_isready -h 127.0.0.1 -U dropflow -d dropflow_transactions'] }
+            periodSeconds: 10
+            timeoutSeconds: 10
+            failureThreshold: 30
+          resources:
+            requests: { cpu: 50m, memory: 60Mi }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql/data }
+            - { name: schema, mountPath: /docker-entrypoint-initdb.d }   # tables créées au premier démarrage
+      volumes:
+        - name: schema
+          configMap: { name: m5-schema }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 1Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: m5-db
+spec:
+  selector: { app: m5-db }
+  ports:
+    - { port: 5432 }
+---
+# M6 : MySQL
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: m6-db
+spec:
+  serviceName: m6-db
+  replicas: 1
+  selector:
+    matchLabels: { app: m6-db }
+  template:
+    metadata:
+      labels: { app: m6-db }
+    spec:
+      containers:
+        - name: db
+          image: mysql:8.0
+          args: ["--performance-schema=OFF"]     # moitié moins de mémoire
+          ports:
+            - { containerPort: 3306 }
+          env:
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom: { secretKeyRef: { name: dropflow-secrets, key: M6_DB_PASSWORD } }
+            - { name: MYSQL_DATABASE, value: "dropflow_echanges" }
+          readinessProbe:
+            exec: { command: ["sh", "-c", 'mysqladmin ping -h 127.0.0.1 -p"$MYSQL_ROOT_PASSWORD"'] }
+            periodSeconds: 10
+            timeoutSeconds: 10
+            failureThreshold: 30
+          resources:
+            requests: { cpu: 50m, memory: 250Mi }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/mysql }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 1Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: m6-db
+spec:
+  selector: { app: m6-db }
+  ports:
+    - { port: 3306 }
+---
+# M7 : MongoDB
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: m7-db
+spec:
+  serviceName: m7-db
+  replicas: 1
+  selector:
+    matchLabels: { app: m7-db }
+  template:
+    metadata:
+      labels: { app: m7-db }
+    spec:
+      containers:
+        - name: db
+          image: mongo:7.0
+          args: ["--wiredTigerCacheSizeGB", "0.25"]
+          ports:
+            - { containerPort: 27017 }
+          env:
+            - { name: MONGO_INITDB_ROOT_USERNAME, value: "m7" }
+            - name: MONGO_INITDB_ROOT_PASSWORD
+              valueFrom: { secretKeyRef: { name: dropflow-secrets, key: M7_DB_PASSWORD } }
+            - { name: MONGO_INITDB_DATABASE, value: "m7_support_db" }
+          readinessProbe:
+            exec: { command: ["sh", "-c", 'mongosh --quiet --host "$(hostname)" --eval "db.runCommand({ ping: 1 }).ok"'] }
+            periodSeconds: 10
+            timeoutSeconds: 10
+            failureThreshold: 30
+          resources:
+            requests: { cpu: 50m, memory: 200Mi }
+          volumeMounts:
+            - { name: data, mountPath: /data/db }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 1Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: m7-db
+spec:
+  selector: { app: m7-db }
+  ports:
+    - { port: 27017 }

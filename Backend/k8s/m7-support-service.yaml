@@ -1,0 +1,37 @@
+# M7 : support, journal des événements et notifications en direct
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: m7-support-service
+  labels: { type: spring }
+spec:
+  replicas: 1                          # toujours 1 : les utilisateurs connectés aux notifications sont gardés en mémoire
+  strategy: { type: Recreate }        # l'ancien s'arrête avant que le nouveau démarre
+  selector:
+    matchLabels: { app: m7-support-service }
+  template:
+    metadata:
+      labels: { app: m7-support-service }
+    spec:
+      initContainers:
+        - name: wait
+          env:
+            - { name: WAIT_FOR, value: "m7-db:27017 config-server:8888 rabbitmq:5672 keycloak:8180" }
+      containers:
+        - name: app
+          image: ghcr.io/medebl/dropflow-hub-awd/m7-support-service:develop
+          ports:
+            - { name: health, containerPort: 8087 }
+          env:
+            - name: M7_DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: dropflow-secrets, key: M7_DB_PASSWORD } }
+            - { name: M7_MONGO_URI, value: "mongodb://m7:$(M7_DB_PASSWORD)@m7-db:27017/m7_support_db?authSource=admin" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: m7-support-service
+spec:
+  selector: { app: m7-support-service }
+  ports:
+    - { name: http, port: 8087, targetPort: health }

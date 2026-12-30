@@ -109,6 +109,8 @@ jobs:
       packages: write           # publier les images
     steps:
       - uses: actions/checkout@v5
+      - name: Les fichiers Kubernetes s'assemblent
+        run: kubectl kustomize Backend > /dev/null
       - name: Construire les images
         run: docker compose build
       - name: Démarrer et attendre que tout réponde
